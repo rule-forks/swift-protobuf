@@ -1,3 +1,5 @@
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import PackagePlugin
 
