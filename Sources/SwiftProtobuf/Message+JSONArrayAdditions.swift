@@ -12,6 +12,12 @@
 ///
 // -----------------------------------------------------------------------------
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
+
 /// JSON encoding and decoding methods for arrays of messages.
 extension Message {
     /// Returns a string containing the JSON serialization of the messages.
@@ -46,21 +52,6 @@ extension Message {
         from collection: C,
         options: JSONEncodingOptions = JSONEncodingOptions()
     ) throws -> Bytes where C.Iterator.Element == Self {
-        if Self.self is any _CustomJSONCodable.Type {
-            var encoder = JSONEncoder()
-            encoder.startArray()
-            var first = true
-            for message in collection {
-                if !first {
-                    encoder.comma()
-                }
-                first = false
-                let custom = message as! any _CustomJSONCodable
-                encoder.append(text: try custom.encodedJSONString(options: options))
-            }
-            encoder.endArray()
-            return Bytes(encoder.dataResult)
-        }
         var visitor = try JSONEncodingVisitor(type: Self.self, options: options)
         visitor.startArray()
         for message in collection {
@@ -104,9 +95,10 @@ extension Message {
         if jsonString.isEmpty {
             throw JSONDecodingError.truncated
         }
-        var jsonString = jsonString
-        return try jsonString.withUTF8 { buffer in
-            try _array(fromJSONUTF8Buffer: UnsafeRawBufferPointer(buffer), extensions: extensions, options: options)
+        if let data = jsonString.data(using: String.Encoding.utf8) {
+            return try array(fromJSONUTF8Bytes: data, extensions: extensions, options: options)
+        } else {
+            throw JSONDecodingError.truncated
         }
     }
 
@@ -144,30 +136,23 @@ extension Message {
         options: JSONDecodingOptions = JSONDecodingOptions()
     ) throws -> [Self] {
         try jsonUTF8Bytes.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
-            try _array(fromJSONUTF8Buffer: body, extensions: extensions, options: options)
-        }
-    }
+            var array = [Self]()
 
-    private static func _array(
-        fromJSONUTF8Buffer body: UnsafeRawBufferPointer,
-        extensions: any ExtensionMap,
-        options: JSONDecodingOptions
-    ) throws -> [Self] {
-        var array = [Self]()
-
-        if body.count > 0 {
-            var decoder = JSONDecoder(
-                source: body,
-                options: options,
-                messageType: Self.self,
-                extensions: extensions
-            )
-            try decoder.decodeRepeatedMessageField(value: &array)
-            if !decoder.scanner.complete {
-                throw JSONDecodingError.trailingGarbage
+            if body.count > 0 {
+                var decoder = JSONDecoder(
+                    source: body,
+                    options: options,
+                    messageType: Self.self,
+                    extensions: extensions
+                )
+                try decoder.decodeRepeatedMessageField(value: &array)
+                if !decoder.scanner.complete {
+                    throw JSONDecodingError.trailingGarbage
+                }
             }
-        }
 
-        return array
+            return array
+        }
     }
+
 }

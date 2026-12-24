@@ -141,33 +141,22 @@ package class FeatureResolver {
         // figured out as they can't be captured in the defaults and inherrited.
         // See `InferLegacyProtoFeatures` in the C++ descriptor.cc implementation
         // for this logic.
-        var features: Google_Protobuf_FeatureSet?
+        var features = Google_Protobuf_FeatureSet()
         if proto.label == .required {
-            features = Google_Protobuf_FeatureSet()
-            features?.fieldPresence = .legacyRequired
+            features.fieldPresence = .legacyRequired
         }
         if proto.type == .group {
-            if features == nil {
-                features = Google_Protobuf_FeatureSet()
-            }
-            features?.messageEncoding = .delimited
+            features.messageEncoding = .delimited
         }
-        if proto.hasOptions {
-            let options = proto.options
-            if options.packed {
-                if features == nil {
-                    features = Google_Protobuf_FeatureSet()
-                }
-                features?.repeatedFieldEncoding = .packed
-            } else if edition == .proto3 && options.hasPacked {
-                if features == nil {
-                    features = Google_Protobuf_FeatureSet()
-                }
-                features?.repeatedFieldEncoding = .expanded
-            }
+        let options = proto.options
+        if options.packed {
+            features.repeatedFieldEncoding = .packed
         }
-        // Now merge any inferred overrides with the resolved parent features.
-        return resolve(features: features, resolvedParent: resolvedParent)
+        if edition == .proto3 && options.hasPacked && !options.packed {
+            features.repeatedFieldEncoding = .expanded
+        }
+        // Now now merge the rest of the inherrited info from the defaults.
+        return resolve(features: features, resolvedParent: defaultFeatureSet)
     }
 
     /// Resolve the Features for a given descriptor's options, the resolvedParent
@@ -187,16 +176,12 @@ package class FeatureResolver {
         features: Google_Protobuf_FeatureSet?,
         resolvedParent: Google_Protobuf_FeatureSet
     ) -> Google_Protobuf_FeatureSet {
-        guard let features else {
-            return resolvedParent
-        }
-        // Don't yet have a message level merge, so bounce through serialization.
-        let bytes: [UInt8] = try! features.serializedBytes()
-        guard !bytes.isEmpty else {
-            return resolvedParent
-        }
         var result = resolvedParent
-        try! result.merge(serializedBytes: bytes, extensions: extensionMap)
+        if let features = features {
+            // Don't yet have a message level merge, so bounce through serialization.
+            let bytes: [UInt8] = try! features.serializedBytes()
+            try! result.merge(serializedBytes: bytes, extensions: extensionMap)
+        }
         return result
     }
 

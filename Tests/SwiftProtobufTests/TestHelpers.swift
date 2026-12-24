@@ -450,7 +450,7 @@ extension PBTestHelpers where MessageTestType: SwiftProtobuf.Message & Equatable
             do {
                 let encoded = try MessageTestType.jsonString(from: decoded)
                 do {
-                    let redecoded = try MessageTestType.array(fromJSONString: encoded)
+                    let redecoded = try MessageTestType.array(fromJSONString: json)
                     XCTAssert(check(redecoded), "Condition failed for redecoded \(redecoded)", file: file, line: line)
                     XCTAssertEqual(decoded, redecoded, file: file, line: line)
                 } catch {

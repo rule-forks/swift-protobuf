@@ -208,16 +208,18 @@ public struct CodePrinter {
 
     /// Decreases the printer's indentation level.
     ///
-    /// - Precondition: The printer must currently have a non-zero indentation level.
+    /// - Precondition: The printer must not have an indentation level.
     public mutating func outdent() {
         let indentCount = singleIndent.count
         precondition(indentation.count >= indentCount, "Cannot outdent past the left margin")
         indentation.removeLast(indentCount)
     }
 
-    /// Indents, calls `body` to do other work relaying along the printer, and then outdents afterwards.
+    /// Indents, calls `body` to do other work relaying along the printer, and
+    /// the outdents after wards.
     ///
-    /// - Parameter body: A closure that is invoked after the indent is increased.
+    /// - Parameter body: A closure that is invoked after the indent is
+    ///     increasted.
     public mutating func withIndentation(body: (_ p: inout CodePrinter) -> Void) {
         indent()
         body(&self)

@@ -35,13 +35,12 @@ public enum ExtensionsWorkloads {
                     message.RuntimeBenchmark_extLabel = labels[i & 1]
                     message.RuntimeBenchmark_extNested.id = v &+ 1
                     message.RuntimeBenchmark_extValues = values[i & 1]
-                    benchmarkTouch(&message)
                     acc &+= message.RuntimeBenchmark_extCount
                     acc &+= Int32(message.RuntimeBenchmark_extLabel.utf8.count)
                     acc &+= message.RuntimeBenchmark_extNested.id
                     acc &+= Int32(message.RuntimeBenchmark_extValues.count)
                 }
-                benchmarkSink(acc)
+                benchmarkSink((acc, message))
             }
         },
         BenchmarkDefinition(
