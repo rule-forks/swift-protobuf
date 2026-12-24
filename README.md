@@ -55,7 +55,19 @@ The traits are Apple's: `BinaryDelimitedStreams` and `FieldMaskUtilities`, both 
 
 The fork's own tests, in `Fork Tests`, cover what Apple's tests do not reach: every length of `bytes`, malformed Base64, the edges of timestamps and durations, and the size of signed varints. They pass against Apple's 1.44.0 too.
 
-Apple's benchmarks, fuzzers, conformance runner, reference output and documentation are not here. They are in Apple's repository.
+Apple also tests with small packages of their own, which `swift test` at the root does not reach. They are here too, with Apple's sources unchanged. Their manifests name this package `swift-protobuf`, whatever the folder is called, and declare macOS 27.
+
+| Folder | What it shows | Run it |
+|---|---|---|
+| `CompileTests/MultiModule` | generated code spread over modules with `import public` | `swift test --package-path CompileTests/MultiModule` |
+| `CompileTests/ExperimentalHiddenNames` | code generated with hidden names | `swift test --package-path CompileTests/ExperimentalHiddenNames` |
+| `CompileTests/InternalImportsByDefault` | the plugin's code in a module that imports internally by default, warnings as errors | `swift build --package-path CompileTests/InternalImportsByDefault` |
+| `CompileTests/NonisolatedDeclarations` | the plugin's code in a module isolated to the main actor | `swift build --package-path CompileTests/NonisolatedDeclarations` |
+| `CompileTests/LinkageTest` | without traits, a program on Linux does not link the full Foundation | `scripts/run-linkage-test.sh` |
+| `PluginExamples` | the build plugin with each of its settings | `swift test --package-path PluginExamples` |
+| `FuzzTesting` | the inputs that once broke Apple's readers, and the fuzzers that found them | `FuzzTesting/do_build.sh --run-regressions` |
+
+Apple's benchmarks, conformance runner, reference output, documentation and the protos its generated files come from are not here. They are in Apple's repository.
 
 No rule.codes package depends on this one.
 
