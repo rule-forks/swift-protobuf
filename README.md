@@ -42,7 +42,12 @@ SwiftPM names a package by the last part of its URL, so the `package:` name chan
 
 ```sh
 swift package config set-mirror --original https://github.com/apple/swift-protobuf --mirror https://github.com/rule-forks/apple-swift-protobuf
+swift package config set-mirror --original https://github.com/apple/swift-protobuf.git --mirror https://github.com/rule-forks/apple-swift-protobuf
 ```
+
+SwiftPM reads the two spellings of the address as two, and packages such as grpc-swift-protobuf write the second. Remove a `Package.resolved` that still pins Apple's package before the next resolve: its commit is in this repository's history too, so SwiftPM would keep it.
+
+A scratch package on Linux with Swift 6.4.4 that also takes grpc-swift-protobuf 2.5.0 proved these lines on 24 December 2026: with the mirror it generates code with `SwiftProtobufPlugin`, builds and runs.
 
 Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 

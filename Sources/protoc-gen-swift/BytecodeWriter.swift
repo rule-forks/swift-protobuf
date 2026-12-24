@@ -48,7 +48,7 @@ extension BytecodeWriter {
             } else if isprint(Int32(truncatingIfNeeded: value)) != 0 {
                 self.append(escapingIfNecessary: UnicodeScalar(UInt32(truncatingIfNeeded: value))!)
             } else {
-                code.append(String(format: "\\u{%x}", value))
+                code.append("\\u{\(String(value, radix: 16))}")
             }
         }
         var v = value
@@ -80,7 +80,7 @@ extension BytecodeWriter {
             code.unicodeScalars.append(scalar)
 
         case "\0"..<" ", "\u{7f}":
-            code.append(String(format: "\\u{%x}", scalar.value))
+            code.append("\\u{\(String(scalar.value, radix: 16))}")
 
         default:
             code.unicodeScalars.append(scalar)
