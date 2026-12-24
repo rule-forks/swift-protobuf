@@ -8,7 +8,9 @@
 //
 // -----------------------------------------------------------------------------
 
-import SwiftProtobuf
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+package import SwiftProtobuf
 
 extension Google_Protobuf_FileDescriptorProto {
     package init(name: String, dependencies: [String] = [], publicDependencies: [Int32] = [], package: String = "") {

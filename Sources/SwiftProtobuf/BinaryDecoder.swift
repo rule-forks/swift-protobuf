@@ -7,6 +7,8 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Protobuf binary format decoding engine.
 ///
@@ -15,44 +17,31 @@
 ///
 // -----------------------------------------------------------------------------
 
+internal import Google_Protocol_Buffers
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
+@safe
 internal struct BinaryDecoder: Decoder {
-    // Current position
     private var p: UnsafeRawPointer
-    // Remaining bytes in input.
     private var available: Int
-    // Position of start of field currently being parsed
     private var fieldStartP: UnsafeRawPointer
-    // Position of end of field currently being parsed, nil if we don't know.
     private var fieldEndP: UnsafeRawPointer?
-    // Whether or not the field value  has actually been parsed
     private var consumed = true
-    // Wire format for last-examined field
     internal var fieldWireFormat = WireFormat.varint
-    // Field number for last-parsed field tag
     private var fieldNumber: Int = 0
-    // Collection of extension fields for this decode
     private var extensions: (any ExtensionMap)?
-    // The current group number. See decodeFullGroup(group:fieldNumber:) for how
-    // this is used.
     private var groupFieldNumber: Int?
-    // The options for decoding.
     private var options: BinaryDecodingOptions
 
     private var recursionBudget: Int
 
-    // Collects the unknown data found while decoding a message.
     private var unknownData: Data?
-    // Custom data to use as the unknown data while parsing a field. Used only by
-    // packed repeated enums; see below
     private var unknownOverride: Data?
-
-    private var complete: Bool { available == 0 }
 
     internal init(
         forReadingFrom pointer: UnsafeRawPointer,
@@ -60,10 +49,9 @@ internal struct BinaryDecoder: Decoder {
         options: BinaryDecodingOptions,
         extensions: (any ExtensionMap)? = nil
     ) {
-        // Assuming baseAddress is not nil.
-        p = pointer
+        unsafe p = unsafe pointer
         available = count
-        fieldStartP = p
+        unsafe fieldStartP = unsafe p
         self.extensions = extensions
         self.options = options
         recursionBudget = options.messageDepthLimit
@@ -74,7 +62,7 @@ internal struct BinaryDecoder: Decoder {
         count: Int,
         parent: BinaryDecoder
     ) {
-        self.init(
+        unsafe self.init(
             forReadingFrom: pointer,
             count: count,
             options: parent.options,
@@ -82,6 +70,19 @@ internal struct BinaryDecoder: Decoder {
         )
         recursionBudget = parent.recursionBudget
     }
+}
+
+extension Array {
+    fileprivate mutating func reservePackedCapacity(_ n: Int) {
+        if isEmpty {
+            reserveCapacity(n)
+        }
+    }
+}
+
+extension BinaryDecoder {
+
+    private var complete: Bool { available == 0 }
 
     private mutating func incrementRecursionDepth() throws {
         recursionBudget -= 1
@@ -92,22 +93,15 @@ internal struct BinaryDecoder: Decoder {
 
     private mutating func decrementRecursionDepth() {
         recursionBudget += 1
-        // This should never happen, if it does, something is probably corrupting memory, and
-        // simply throwing doesn't make much sense.
         if recursionBudget > options.messageDepthLimit {
             fatalError("Somehow BinaryDecoding unwound more objects than it started")
         }
     }
 
     internal mutating func handleConflictingOneOf() throws {
-        /// Protobuf simply allows conflicting oneof values to overwrite
     }
 
-    /// Return the next field number or nil if there are no more fields.
     internal mutating func nextFieldNumber() throws -> Int? {
-        // Since this is called for every field, I've taken some pains
-        // to optimize it, including unrolling a tweaked version of
-        // the varint parser.
         if fieldNumber > 0 {
             if let override = unknownOverride {
                 assert(!options.discardUnknownFields)
@@ -132,27 +126,23 @@ internal struct BinaryDecoder: Decoder {
             }
         }
 
-        // Quit if end of input
         if available == 0 {
             if groupFieldNumber != nil {
-                // Input ended before the .endGroup tag of the current group.
                 throw BinaryDecodingError.truncated
             }
             return nil
         }
 
-        // Get the next field number
-        fieldStartP = p
-        fieldEndP = nil
-        let start = p
-        let c0 = start[0]
-        if let wireFormat = WireFormat(rawValue: c0 & 7) {
-            fieldWireFormat = wireFormat
-        } else {
+        unsafe fieldStartP = unsafe p
+        unsafe fieldEndP = nil
+        let start = unsafe p
+        let c0 = unsafe start[0]
+        guard let wireFormat = WireFormat(rawValue: c0 & 7) else {
             throw BinaryDecodingError.malformedProtobuf
         }
+        fieldWireFormat = wireFormat
         if (c0 & 0x80) == 0 {
-            p += 1
+            unsafe p += 1
             available -= 1
             fieldNumber = Int(c0) >> 3
         } else {
@@ -160,9 +150,9 @@ internal struct BinaryDecoder: Decoder {
             if available < 2 {
                 throw BinaryDecodingError.malformedProtobuf
             }
-            let c1 = start[1]
+            let c1 = unsafe start[1]
             if (c1 & 0x80) == 0 {
-                p += 2
+                unsafe p += 2
                 available &-= 2
                 fieldNumber |= Int(c1) &<< 4
             } else {
@@ -170,30 +160,30 @@ internal struct BinaryDecoder: Decoder {
                 if available < 3 {
                     throw BinaryDecodingError.malformedProtobuf
                 }
-                let c2 = start[2]
+                let c2 = unsafe start[2]
                 fieldNumber |= Int(c2 & 0x7f) &<< 11
                 if (c2 & 0x80) == 0 {
-                    p += 3
+                    unsafe p += 3
                     available &-= 3
                 } else {
                     if available < 4 {
                         throw BinaryDecodingError.malformedProtobuf
                     }
-                    let c3 = start[3]
+                    let c3 = unsafe start[3]
                     fieldNumber |= Int(c3 & 0x7f) &<< 18
                     if (c3 & 0x80) == 0 {
-                        p += 4
+                        unsafe p += 4
                         available &-= 4
                     } else {
                         if available < 5 {
                             throw BinaryDecodingError.malformedProtobuf
                         }
-                        let c4 = start[4]
+                        let c4 = unsafe start[4]
                         if c4 > 15 {
                             throw BinaryDecodingError.malformedProtobuf
                         }
                         fieldNumber |= Int(c4 & 0x7f) &<< 25
-                        p += 5
+                        unsafe p += 5
                         available &-= 5
                     }
                 }
@@ -203,15 +193,10 @@ internal struct BinaryDecoder: Decoder {
             consumed = false
 
             if fieldWireFormat == .endGroup {
-                if groupFieldNumber == fieldNumber {
-                    // Reached the end of the current group, single the
-                    // end of the message.
-                    return nil
-                } else {
-                    // .endGroup when not in a group or for a different
-                    // group is an invalid binary.
+                guard groupFieldNumber == fieldNumber else {
                     throw BinaryDecodingError.malformedProtobuf
                 }
+                return nil
             }
             return fieldNumber
         }
@@ -240,6 +225,7 @@ internal struct BinaryDecoder: Decoder {
             let i = try decodeFloat()
             value.append(i)
             consumed = true
+
         case WireFormat.lengthDelimited:
             let bodyBytes = try decodeVarint()
             if bodyBytes > 0 {
@@ -254,6 +240,7 @@ internal struct BinaryDecoder: Decoder {
                 }
             }
             consumed = true
+
         default:
             return
         }
@@ -281,6 +268,7 @@ internal struct BinaryDecoder: Decoder {
             let i = try decodeDouble()
             value.append(i)
             consumed = true
+
         case WireFormat.lengthDelimited:
             let bodyBytes = try decodeVarint()
             if bodyBytes > 0 {
@@ -296,6 +284,7 @@ internal struct BinaryDecoder: Decoder {
                 }
             }
             consumed = true
+
         default:
             return
         }
@@ -325,17 +314,19 @@ internal struct BinaryDecoder: Decoder {
             let varint = try decodeVarint()
             value.append(Int32(truncatingIfNeeded: varint))
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            let ints = Varint.countVarintsInBuffer(start: p, count: n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            let ints = unsafe Varint.countVarintsInBuffer(start: p, count: n)
             value.reservePackedCapacity(ints)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 let varint = try decoder.decodeVarint()
                 value.append(Int32(truncatingIfNeeded: varint))
             }
             consumed = true
+
         default:
             return
         }
@@ -365,17 +356,19 @@ internal struct BinaryDecoder: Decoder {
             let varint = try decodeVarint()
             value.append(Int64(bitPattern: varint))
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            let ints = Varint.countVarintsInBuffer(start: p, count: n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            let ints = unsafe Varint.countVarintsInBuffer(start: p, count: n)
             value.reservePackedCapacity(ints)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 let varint = try decoder.decodeVarint()
                 value.append(Int64(bitPattern: varint))
             }
             consumed = true
+
         default:
             return
         }
@@ -405,17 +398,19 @@ internal struct BinaryDecoder: Decoder {
             let varint = try decodeVarint()
             value.append(UInt32(truncatingIfNeeded: varint))
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            let ints = Varint.countVarintsInBuffer(start: p, count: n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            let ints = unsafe Varint.countVarintsInBuffer(start: p, count: n)
             value.reservePackedCapacity(ints)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 let t = try decoder.decodeVarint()
                 value.append(UInt32(truncatingIfNeeded: t))
             }
             consumed = true
+
         default:
             return
         }
@@ -443,17 +438,19 @@ internal struct BinaryDecoder: Decoder {
             let varint = try decodeVarint()
             value.append(varint)
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            let ints = Varint.countVarintsInBuffer(start: p, count: n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            let ints = unsafe Varint.countVarintsInBuffer(start: p, count: n)
             value.reservePackedCapacity(ints)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 let t = try decoder.decodeVarint()
                 value.append(t)
             }
             consumed = true
+
         default:
             return
         }
@@ -486,18 +483,20 @@ internal struct BinaryDecoder: Decoder {
             let t = UInt32(truncatingIfNeeded: varint)
             value.append(ZigZag.decoded(t))
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            let ints = Varint.countVarintsInBuffer(start: p, count: n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            let ints = unsafe Varint.countVarintsInBuffer(start: p, count: n)
             value.reservePackedCapacity(ints)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 let varint = try decoder.decodeVarint()
                 let t = UInt32(truncatingIfNeeded: varint)
                 value.append(ZigZag.decoded(t))
             }
             consumed = true
+
         default:
             return
         }
@@ -527,17 +526,19 @@ internal struct BinaryDecoder: Decoder {
             let varint = try decodeVarint()
             value.append(ZigZag.decoded(varint))
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            let ints = Varint.countVarintsInBuffer(start: p, count: n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            let ints = unsafe Varint.countVarintsInBuffer(start: p, count: n)
             value.reservePackedCapacity(ints)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 let varint = try decoder.decodeVarint()
                 value.append(ZigZag.decoded(varint))
             }
             consumed = true
+
         default:
             return
         }
@@ -564,15 +565,17 @@ internal struct BinaryDecoder: Decoder {
         case WireFormat.fixed32:
             value.append(try decodeLittleEndianInteger())
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
             value.reservePackedCapacity(n / MemoryLayout<UInt32>.size)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 value.append(try decoder.decodeLittleEndianInteger())
             }
             consumed = true
+
         default:
             return
         }
@@ -599,15 +602,17 @@ internal struct BinaryDecoder: Decoder {
         case WireFormat.fixed64:
             value.append(try decodeLittleEndianInteger())
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
             value.reservePackedCapacity(n / MemoryLayout<UInt64>.size)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 value.append(try decoder.decodeLittleEndianInteger())
             }
             consumed = true
+
         default:
             return
         }
@@ -634,15 +639,17 @@ internal struct BinaryDecoder: Decoder {
         case WireFormat.fixed32:
             value.append(try decodeLittleEndianInteger())
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
             value.reservePackedCapacity(n / MemoryLayout<Int32>.size)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 value.append(try decoder.decodeLittleEndianInteger())
             }
             consumed = true
+
         default:
             return
         }
@@ -669,15 +676,17 @@ internal struct BinaryDecoder: Decoder {
         case WireFormat.fixed64:
             value.append(try decodeLittleEndianInteger())
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
             value.reservePackedCapacity(n / MemoryLayout<Int64>.size)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 value.append(try decoder.decodeLittleEndianInteger())
             }
             consumed = true
+
         default:
             return
         }
@@ -705,17 +714,19 @@ internal struct BinaryDecoder: Decoder {
             let varint = try decodeVarint()
             value.append(varint != 0)
             consumed = true
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            let ints = Varint.countVarintsInBuffer(start: p, count: n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            let ints = unsafe Varint.countVarintsInBuffer(start: p, count: n)
             value.reservePackedCapacity(ints)
-            var decoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var decoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !decoder.complete {
                 let t = try decoder.decodeVarint()
                 value.append(t != 0)
             }
             consumed = true
+
         default:
             return
         }
@@ -726,13 +737,12 @@ internal struct BinaryDecoder: Decoder {
             return
         }
         var n: Int = 0
-        let p = try getFieldBodyBytes(count: &n)
-        if let s = utf8ToString(bytes: p, count: n) {
-            value = s
-            consumed = true
-        } else {
+        let p = try unsafe getFieldBodyBytes(count: &n)
+        guard let s = unsafe utf8ToString(bytes: p, count: n) else {
             throw BinaryDecodingError.invalidUTF8
         }
+        value = s
+        consumed = true
     }
 
     internal mutating func decodeSingularStringField(value: inout String?) throws {
@@ -740,26 +750,25 @@ internal struct BinaryDecoder: Decoder {
             return
         }
         var n: Int = 0
-        let p = try getFieldBodyBytes(count: &n)
-        if let s = utf8ToString(bytes: p, count: n) {
-            value = s
-            consumed = true
-        } else {
+        let p = try unsafe getFieldBodyBytes(count: &n)
+        guard let s = unsafe utf8ToString(bytes: p, count: n) else {
             throw BinaryDecodingError.invalidUTF8
         }
+        value = s
+        consumed = true
     }
 
     internal mutating func decodeRepeatedStringField(value: inout [String]) throws {
         switch fieldWireFormat {
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            if let s = utf8ToString(bytes: p, count: n) {
-                value.append(s)
-                consumed = true
-            } else {
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            guard let s = unsafe utf8ToString(bytes: p, count: n) else {
                 throw BinaryDecodingError.invalidUTF8
             }
+            value.append(s)
+            consumed = true
+
         default:
             return
         }
@@ -770,8 +779,8 @@ internal struct BinaryDecoder: Decoder {
             return
         }
         var n: Int = 0
-        let p = try getFieldBodyBytes(count: &n)
-        value = Data(bytes: p, count: n)
+        let p = try unsafe getFieldBodyBytes(count: &n)
+        value = unsafe Data(bytes: p, count: n)
         consumed = true
     }
 
@@ -780,8 +789,8 @@ internal struct BinaryDecoder: Decoder {
             return
         }
         var n: Int = 0
-        let p = try getFieldBodyBytes(count: &n)
-        value = Data(bytes: p, count: n)
+        let p = try unsafe getFieldBodyBytes(count: &n)
+        value = unsafe Data(bytes: p, count: n)
         consumed = true
     }
 
@@ -789,9 +798,10 @@ internal struct BinaryDecoder: Decoder {
         switch fieldWireFormat {
         case WireFormat.lengthDelimited:
             var n: Int = 0
-            let p = try getFieldBodyBytes(count: &n)
-            value.append(Data(bytes: p, count: n))
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            unsafe value.append(Data(bytes: p, count: n))
             consumed = true
+
         default:
             return
         }
@@ -827,13 +837,14 @@ internal struct BinaryDecoder: Decoder {
                 value.append(v)
                 consumed = true
             }
+
         case WireFormat.lengthDelimited:
             var n: Int = 0
             var extras: [Int32]?
-            let p = try getFieldBodyBytes(count: &n)
-            let ints = Varint.countVarintsInBuffer(start: p, count: n)
+            let p = try unsafe getFieldBodyBytes(count: &n)
+            let ints = unsafe Varint.countVarintsInBuffer(start: p, count: n)
             value.reservePackedCapacity(ints)
-            var subdecoder = BinaryDecoder(forReadingFrom: p, count: n, parent: self)
+            var subdecoder = unsafe BinaryDecoder(forReadingFrom: p, count: n, parent: self)
             while !subdecoder.complete {
                 let u64 = try subdecoder.decodeVarint()
                 let i32 = Int32(truncatingIfNeeded: u64)
@@ -846,14 +857,14 @@ internal struct BinaryDecoder: Decoder {
                     extras!.append(i32)
                 }
             }
-            if let extras = extras {
+            if let extras {
                 let fieldTag = FieldTag(fieldNumber: fieldNumber, wireFormat: .lengthDelimited)
                 let bodySize = extras.reduce(0) { $0 + Varint.encodedSize(of: Int64($1)) }
                 let fieldSize =
                     Varint.encodedSize(of: fieldTag.rawValue) + Varint.encodedSize(of: Int64(bodySize)) + bodySize
                 var field = Data(count: fieldSize)
-                field.withUnsafeMutableBytes { (body: UnsafeMutableRawBufferPointer) in
-                    var encoder = BinaryEncoder(forWritingInto: body)
+                unsafe field.withUnsafeMutableBytes { (body: UnsafeMutableRawBufferPointer) in
+                    var encoder = unsafe BinaryEncoder(forWritingInto: body)
                     encoder.startField(tag: fieldTag)
                     encoder.putVarInt(value: Int64(bodySize))
                     for v in extras {
@@ -863,6 +874,7 @@ internal struct BinaryDecoder: Decoder {
                 unknownOverride = field
             }
             consumed = true
+
         default:
             return
         }
@@ -873,11 +885,11 @@ internal struct BinaryDecoder: Decoder {
             return
         }
         var count: Int = 0
-        let p = try getFieldBodyBytes(count: &count)
+        let p = try unsafe getFieldBodyBytes(count: &count)
         if value == nil {
             value = M()
         }
-        var subDecoder = BinaryDecoder(forReadingFrom: p, count: count, parent: self)
+        var subDecoder = unsafe BinaryDecoder(forReadingFrom: p, count: count, parent: self)
         try subDecoder.decodeFullMessage(message: &value!)
         consumed = true
     }
@@ -887,9 +899,9 @@ internal struct BinaryDecoder: Decoder {
             return
         }
         var count: Int = 0
-        let p = try getFieldBodyBytes(count: &count)
+        let p = try unsafe getFieldBodyBytes(count: &count)
         var newValue = M()
-        var subDecoder = BinaryDecoder(forReadingFrom: p, count: count, parent: self)
+        var subDecoder = unsafe BinaryDecoder(forReadingFrom: p, count: count, parent: self)
         try subDecoder.decodeFullMessage(message: &newValue)
         value.append(newValue)
         consumed = true
@@ -909,7 +921,7 @@ internal struct BinaryDecoder: Decoder {
         guard complete else {
             throw BinaryDecodingError.trailingGarbage
         }
-        if let unknownData = unknownData {
+        if let unknownData {
             message.unknownFields.append(protobufData: unknownData)
         }
     }
@@ -921,8 +933,6 @@ internal struct BinaryDecoder: Decoder {
         if value == nil {
             value = G()
         }
-        // Decode directly into the existing value so it stays uniquely
-        // referenced and is not copied when the field appears more than once.
         try decodeFullGroup(group: &value!, fieldNumber: fieldNumber)
         consumed = true
     }
@@ -941,34 +951,17 @@ internal struct BinaryDecoder: Decoder {
         assert(fieldWireFormat == WireFormat.startGroup)
         try incrementRecursionDepth()
 
-        // This works by making a clone of the current decoder state and
-        // setting `groupFieldNumber` to signal `nextFieldNumber()` to watch
-        // for that as a marker for having reached the end of a group/message.
-        // Groups within groups works because this effectively makes a stack
-        // of decoders, each one looking for their ending tag.
-
         var subDecoder = self
         subDecoder.groupFieldNumber = fieldNumber
-        // startGroup was read, so current tag/data is done (otherwise the
-        // startTag will end up in the unknowns of the first thing decoded).
         subDecoder.consumed = true
-        // The group (message) doesn't get any existing unknown fields from
-        // the parent.
         subDecoder.unknownData = nil
         try group.decodeMessage(decoder: &subDecoder)
-        // Since `nextFieldNumber()` throws `.truncated` if input ends while
-        // `groupFieldNumber` is set, it only returns `nil` upon seeing the
-        // matching `.endGroup` tag. This check is therefore redundant for any
-        // `decodeMessage` that drains `subDecoder` until `nil` (and could be
-        // removed), but is kept in case a custom `Message.decodeMessage`
-        // returns early.
         guard subDecoder.fieldNumber == fieldNumber && subDecoder.fieldWireFormat == .endGroup else {
             throw BinaryDecodingError.truncated
         }
         if let groupUnknowns = subDecoder.unknownData {
             group.unknownFields.append(protobufData: groupUnknowns)
         }
-        // Advance over what was parsed.
         consume(length: available - subDecoder.available)
         assert(recursionBudget == subDecoder.recursionBudget)
         decrementRecursionDepth()
@@ -984,8 +977,8 @@ internal struct BinaryDecoder: Decoder {
         var k: KeyType.BaseType?
         var v: ValueType.BaseType?
         var count: Int = 0
-        let p = try getFieldBodyBytes(count: &count)
-        var subdecoder = BinaryDecoder(forReadingFrom: p, count: count, parent: self)
+        let p = try unsafe getFieldBodyBytes(count: &count)
+        var subdecoder = unsafe BinaryDecoder(forReadingFrom: p, count: count, parent: self)
         while let tag = try subdecoder.getTag() {
             if tag.wireFormat == .endGroup {
                 throw BinaryDecodingError.malformedProtobuf
@@ -995,14 +988,13 @@ internal struct BinaryDecoder: Decoder {
             switch fieldNumber {
             case 1:
                 try KeyType.decodeSingular(value: &k, from: &subdecoder)
+
             case 2:
                 try ValueType.decodeSingular(value: &v, from: &subdecoder)
-            default:  // Other fields within the map entry object are skipped below
+
+            default:
                 break
             }
-            // Skip any field that wasn't decoded (another field number, or a
-            // key/value with the wrong wire type) so its body isn't parsed as
-            // more fields of the entry.
             if !subdecoder.consumed {
                 try subdecoder.skip()
             }
@@ -1010,11 +1002,6 @@ internal struct BinaryDecoder: Decoder {
         if !subdecoder.complete {
             throw BinaryDecodingError.trailingGarbage
         }
-        // A map<> definition can't provide a default value for the keys/values,
-        // so it is safe to use the proto3 default to get the right
-        // integer/string/bytes. The one catch is a proto2 enum (which can be the
-        // value) can have a non zero value, but that case is the next
-        // custom decodeMapField<>() method and handles it.
         value[k ?? KeyType.proto3DefaultValue] = v ?? ValueType.proto3DefaultValue
         consumed = true
     }
@@ -1030,8 +1017,8 @@ internal struct BinaryDecoder: Decoder {
         var v: ValueType?
         var hasUnknownEnumValue = false
         var count: Int = 0
-        let p = try getFieldBodyBytes(count: &count)
-        var subdecoder = BinaryDecoder(forReadingFrom: p, count: count, parent: self)
+        let p = try unsafe getFieldBodyBytes(count: &count)
+        var subdecoder = unsafe BinaryDecoder(forReadingFrom: p, count: count, parent: self)
         while let tag = try subdecoder.getTag() {
             if tag.wireFormat == .endGroup {
                 throw BinaryDecodingError.malformedProtobuf
@@ -1039,26 +1026,18 @@ internal struct BinaryDecoder: Decoder {
             subdecoder.consumed = false
             let fieldNumber = tag.fieldNumber
             switch fieldNumber {
-            case 1:  // Keys are basic types
+            case 1:
                 try KeyType.decodeSingular(value: &k, from: &subdecoder)
-            case 2:  // Value is an Enum type
+
+            case 2:
                 try subdecoder.decodeSingularEnumField(value: &v)
                 if !subdecoder.consumed && tag.wireFormat == .varint {
-                    // Enum decode failed and wire format was varint, so this had
-                    // to be an unknown closed enum value. Keep decoding to
-                    // validate the rest of the entry before leaving the whole
-                    // entry for the parent message's unknown fields; a later
-                    // known value does not clear this flag. If the wire format
-                    // was wrong, treat it like an unknown field and drop it with
-                    // the map entry.
                     hasUnknownEnumValue = true
                 }
-            default:  // Other fields within the map entry object are skipped below
+
+            default:
                 break
             }
-            // Skip any field that wasn't decoded (another field number, a
-            // key/value with the wrong wire type, or an unknown enum value) so
-            // its body isn't parsed as more fields of the entry.
             if !subdecoder.consumed {
                 try subdecoder.skip()
             }
@@ -1069,8 +1048,6 @@ internal struct BinaryDecoder: Decoder {
         if hasUnknownEnumValue {
             return
         }
-        // A map<> definition can't provide a default value for the keys, so it
-        // is safe to use the proto3 default to get the right integer/string/bytes.
         value[k ?? KeyType.proto3DefaultValue] = v ?? ValueType()
         consumed = true
     }
@@ -1085,8 +1062,8 @@ internal struct BinaryDecoder: Decoder {
         var k: KeyType.BaseType?
         var v: ValueType?
         var count: Int = 0
-        let p = try getFieldBodyBytes(count: &count)
-        var subdecoder = BinaryDecoder(forReadingFrom: p, count: count, parent: self)
+        let p = try unsafe getFieldBodyBytes(count: &count)
+        var subdecoder = unsafe BinaryDecoder(forReadingFrom: p, count: count, parent: self)
         while let tag = try subdecoder.getTag() {
             if tag.wireFormat == .endGroup {
                 throw BinaryDecodingError.malformedProtobuf
@@ -1094,16 +1071,15 @@ internal struct BinaryDecoder: Decoder {
             subdecoder.consumed = false
             let fieldNumber = tag.fieldNumber
             switch fieldNumber {
-            case 1:  // Keys are basic types
+            case 1:
                 try KeyType.decodeSingular(value: &k, from: &subdecoder)
-            case 2:  // Value is a message type
+
+            case 2:
                 try subdecoder.decodeSingularMessageField(value: &v)
-            default:  // Other fields within the map entry object are skipped below
+
+            default:
                 break
             }
-            // Skip any field that wasn't decoded (another field number, or a
-            // key/value with the wrong wire type) so its body isn't parsed as
-            // more fields of the entry.
             if !subdecoder.consumed {
                 try subdecoder.skip()
             }
@@ -1111,8 +1087,6 @@ internal struct BinaryDecoder: Decoder {
         if !subdecoder.complete {
             throw BinaryDecodingError.trailingGarbage
         }
-        // A map<> definition can't provide a default value for the keys, so it
-        // is safe to use the proto3 default to get the right integer/string/bytes.
         value[k ?? KeyType.proto3DefaultValue] = v ?? ValueType()
         consumed = true
     }
@@ -1132,7 +1106,6 @@ internal struct BinaryDecoder: Decoder {
         }
     }
 
-    /// Helper to reuse between Extension decoding and MessageSet Extension decoding.
     private mutating func decodeExtensionField(
         values: inout ExtensionFieldValueSet,
         messageType: any Message.Type,
@@ -1143,18 +1116,12 @@ internal struct BinaryDecoder: Decoder {
         assert(fieldNumber == ext.fieldNumber)
 
         try values.modify(index: fieldNumber) { fieldValue in
-            // Message/Group extensions both will call back into the matching
-            // decode methods, so the recursion depth will be tracked there.
             if fieldValue != nil {
                 try fieldValue!.decodeExtensionField(decoder: &self)
             } else {
                 fieldValue = try ext._protobuf_newField(decoder: &self)
             }
             if consumed && fieldValue == nil {
-                // Really things should never get here, if the decoder says
-                // the bytes were consumed, then there should have been a
-                // field that consumed them (existing or created). This
-                // specific error result is to allow this to be more detectable.
                 throw BinaryDecodingError.internalExtensionError
             }
         }
@@ -1164,11 +1131,8 @@ internal struct BinaryDecoder: Decoder {
         values: inout ExtensionFieldValueSet,
         messageType: any Message.Type
     ) throws {
-        // Anything not in an acceptable form will go into unknown fields
         while let fieldNumber = try self.nextFieldNumber() {
-            // Normal MessageSet wire format (nested in a group)
             if fieldNumber == WireFormat.MessageSet.FieldNumbers.item && fieldWireFormat == WireFormat.startGroup {
-                // This is similar to decodeFullGroup
 
                 try incrementRecursionDepth()
                 var subDecoder = self
@@ -1181,11 +1145,10 @@ internal struct BinaryDecoder: Decoder {
                 )
                 switch itemResult {
                 case .success:
-                    // Advance over what was parsed.
                     consume(length: available - subDecoder.available)
                     consumed = true
+
                 case .handleAsUnknown:
-                    // Nothing to do.
                     break
 
                 case .malformed:
@@ -1197,9 +1160,6 @@ internal struct BinaryDecoder: Decoder {
             } else if fieldWireFormat == WireFormat.lengthDelimited,
                 let ext = extensions?[messageType, fieldNumber]
             {
-                // This was a raw extension field, this is possible if some encoder doesn't
-                // know the MessageSet wire format. Since we know the extension, promote it.
-                // _upb_Decoder_FindField() has this same basic logic.
                 try decodeExtensionField(
                     values: &values,
                     messageType: messageType,
@@ -1223,20 +1183,11 @@ internal struct BinaryDecoder: Decoder {
         values: inout ExtensionFieldValueSet,
         messageType: any Message.Type
     ) throws -> DecodeMessageSetItemResult {
-        // This is loosely based on the C++:
-        //   ExtensionSet::ParseMessageSetItem()
-        //   WireFormat::ParseAndMergeMessageSetItem()
-        // And more implementation seem to draw from:
-        //   upb_Decoder_DecodeMessageSetItem()
 
         var msgExtension: (any AnyMessageExtension)?
         var fieldData: Data?
         var gotData: Bool = false
 
-        // In this loop, if wire types are wrong, things don't decode,
-        // just bail instead of letting things go into unknown fields.
-        // Wrongly formed MessageSets don't seem don't have real
-        // spelled out behaviors.
         while let fieldNumber = try self.nextFieldNumber() {
             switch fieldNumber {
             case WireFormat.MessageSet.FieldNumbers.typeId:
@@ -1244,31 +1195,22 @@ internal struct BinaryDecoder: Decoder {
                 try decodeSingularInt32Field(value: &extensionFieldNumber)
                 if extensionFieldNumber == 0 { return .malformed }
                 if let _ = msgExtension {
-                    // The field appears more than once, only the first value counts.
                     continue
                 }
                 guard let ext = extensions?[messageType, Int(extensionFieldNumber)] else {
-                    // At this point it is an unknown extension, so it will be treated as
-                    // an unknown field.
-                    //
-                    // NOTE: There are other repeated `type_id` or `message` fields within
-                    // the group they are preserved. No attempt is made to prune them down
-                    // to be conformant.
                     return .handleAsUnknown
                 }
                 msgExtension = ext
 
-                // If there already was fieldData, decode it.
                 if let data = fieldData {
                     var wasDecoded = false
-                    try data.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
+                    try unsafe data.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
                         if let baseAddress = body.baseAddress, body.count > 0 {
-                            var extDecoder = BinaryDecoder(
+                            var extDecoder = unsafe BinaryDecoder(
                                 forReadingFrom: baseAddress,
                                 count: body.count,
                                 parent: self
                             )
-                            // Prime the decode to be correct.
                             extDecoder.consumed = false
                             extDecoder.fieldWireFormat = .lengthDelimited
                             try extDecoder.decodeExtensionField(
@@ -1288,7 +1230,6 @@ internal struct BinaryDecoder: Decoder {
 
             case WireFormat.MessageSet.FieldNumbers.message:
                 if gotData {
-                    // first one sticks, skip any additional occurances of the field.
                     guard fieldWireFormat == .lengthDelimited else { return .malformed }
                     try skip()
                     consumed = true
@@ -1305,16 +1246,14 @@ internal struct BinaryDecoder: Decoder {
                         return .malformed
                     }
                 } else {
-                    // Haven't gotten the type_id yet, to cache the data for later.
                     assert(fieldData == .none)
                     var d: Data?
                     try decodeSingularBytesField(value: &d)
                     guard let data = d else { return .malformed }
-                    // Save it as length delimited
                     let payloadSize = Varint.encodedSize(of: Int64(data.count)) + data.count
                     var payload = Data(count: payloadSize)
-                    payload.withUnsafeMutableBytes { (body: UnsafeMutableRawBufferPointer) in
-                        var encoder = BinaryEncoder(forWritingInto: body)
+                    unsafe payload.withUnsafeMutableBytes { (body: UnsafeMutableRawBufferPointer) in
+                        var encoder = unsafe BinaryEncoder(forWritingInto: body)
                         encoder.putBytesValue(value: data)
                     }
                     fieldData = payload
@@ -1322,7 +1261,6 @@ internal struct BinaryDecoder: Decoder {
                 }
 
             default:
-                // Skip everything else
                 try skip()
                 consumed = true
             }
@@ -1331,105 +1269,85 @@ internal struct BinaryDecoder: Decoder {
         return .success
     }
 
-    //
-    // Private building blocks for the parsing above.
-    //
-    // Having these be private gives the compiler maximum latitude for
-    // inlining.
-    //
-
-    /// Private:  Advance the current position.
     private mutating func consume(length: Int) {
         available -= length
-        p += length
+        unsafe p += length
     }
 
-    /// Private: Skip the body for the given tag.  If the given tag is
-    /// a group, it parses up through the corresponding group end.
     private mutating func skipOver(tag: FieldTag) throws {
         switch tag.wireFormat {
         case .varint:
-            // Don't need the value, just ensuring it is validly encoded.
             let _ = try decodeVarint()
-        case .fixed64:
+
+        case .i64:
             if available < 8 {
                 throw BinaryDecodingError.truncated
             }
-            p += 8
+            unsafe p += 8
             available -= 8
-        case .lengthDelimited:
+
+        case .len:
             let n = try decodeVarint()
-            if n <= UInt64(available) {
-                p += Int(n)
-                available -= Int(n)
-            } else {
+            guard n <= UInt64(available) else {
                 throw BinaryDecodingError.truncated
             }
-        case .startGroup:
+            unsafe p += Int(n)
+            available -= Int(n)
+
+        case .sgroup:
             try incrementRecursionDepth()
             while true {
-                if let innerTag = try getTagWithoutUpdatingFieldStart() {
-                    if innerTag.wireFormat == .endGroup {
-                        if innerTag.fieldNumber == tag.fieldNumber {
-                            decrementRecursionDepth()
-                            break
-                        } else {
-                            // .endGroup for a something other than the current
-                            // group is an invalid binary.
-                            throw BinaryDecodingError.malformedProtobuf
-                        }
-                    } else {
-                        try skipOver(tag: innerTag)
-                    }
-                } else {
+                guard let innerTag = try getTagWithoutUpdatingFieldStart() else {
                     throw BinaryDecodingError.truncated
                 }
+                if innerTag.wireFormat == .endGroup {
+                    guard innerTag.fieldNumber == tag.fieldNumber else {
+                        throw BinaryDecodingError.malformedProtobuf
+                    }
+                    decrementRecursionDepth()
+                    break
+                } else {
+                    try skipOver(tag: innerTag)
+                }
             }
-        case .endGroup:
+
+        case .egroup:
             throw BinaryDecodingError.truncated
-        case .fixed32:
+
+        case .i32:
             if available < 4 {
                 throw BinaryDecodingError.truncated
             }
-            p += 4
+            unsafe p += 4
             available -= 4
         }
     }
 
-    /// Private: Skip to the end of the current field.
-    ///
-    /// Assumes that fieldStartP was bookmarked by a previous
-    /// call to getTagType().
-    ///
-    /// On exit, fieldStartP points to the first byte of the tag, fieldEndP points
-    /// to the first byte after the field contents, and p == fieldEndP.
     private mutating func skip() throws {
-        if let end = fieldEndP {
-            p = end
+        if let end = unsafe fieldEndP {
+            unsafe p = unsafe end
         } else {
-            // Rewind to start of current field.
-            available += p - fieldStartP
-            p = fieldStartP
+            unsafe available += p - fieldStartP
+            unsafe p = unsafe fieldStartP
             guard let tag = try getTagWithoutUpdatingFieldStart() else {
                 throw BinaryDecodingError.truncated
             }
             try skipOver(tag: tag)
-            fieldEndP = p
+            unsafe fieldEndP = unsafe p
         }
     }
 
-    /// Private: Parse the next raw varint from the input.
     private mutating func decodeVarint() throws -> UInt64 {
         if available < 1 {
             throw BinaryDecodingError.truncated
         }
-        var start = p
+        var start = unsafe p
         var length = available
-        var c = start.load(fromByteOffset: 0, as: UInt8.self)
-        start += 1
+        var c = unsafe start.load(fromByteOffset: 0, as: UInt8.self)
+        unsafe start += 1
         length &-= 1
         if c & 0x80 == 0 {
-            p = start
+            unsafe p = unsafe start
             available = length
             return UInt64(c)
         }
@@ -1439,12 +1357,12 @@ internal struct BinaryDecoder: Decoder {
             if length < 1 || shift > 63 {
                 throw BinaryDecodingError.malformedProtobuf
             }
-            c = start.load(fromByteOffset: 0, as: UInt8.self)
-            start += 1
+            c = unsafe start.load(fromByteOffset: 0, as: UInt8.self)
+            unsafe start += 1
             length &-= 1
             value |= UInt64(c & 0x7f) &<< shift
             if c & 0x80 == 0 {
-                p = start
+                unsafe p = unsafe start
                 available = length
                 return value
             }
@@ -1452,48 +1370,39 @@ internal struct BinaryDecoder: Decoder {
         }
     }
 
-    /// Private: Get the tag that starts a new field.
-    /// This also bookmarks the start of field for a possible skip().
     internal mutating func getTag() throws -> FieldTag? {
-        fieldStartP = p
-        fieldEndP = nil
+        unsafe fieldStartP = unsafe p
+        unsafe fieldEndP = nil
         return try getTagWithoutUpdatingFieldStart()
     }
 
-    /// Private: Parse and validate the next tag without
-    /// bookmarking the start of the field.  This is used within
-    /// skip() to skip over fields within a group.
     private mutating func getTagWithoutUpdatingFieldStart() throws -> FieldTag? {
         if available < 1 {
             return nil
         }
         let t = try decodeVarint()
-        if t < UInt64(UInt32.max) {
-            guard let tag = FieldTag(rawValue: UInt32(truncatingIfNeeded: t)) else {
-                throw BinaryDecodingError.malformedProtobuf
-            }
-            fieldWireFormat = tag.wireFormat
-            fieldNumber = tag.fieldNumber
-            return tag
-        } else {
+        guard t < UInt64(UInt32.max) else {
             throw BinaryDecodingError.malformedProtobuf
         }
+        guard let tag = FieldTag(rawValue: UInt32(truncatingIfNeeded: t)) else {
+            throw BinaryDecodingError.malformedProtobuf
+        }
+        fieldWireFormat = tag.wireFormat
+        fieldNumber = tag.fieldNumber
+        return tag
     }
 
-    /// Private: Return a Data containing the entirety of
-    /// the current field, including tag.
     private mutating func getRawField() throws -> Data {
         try skip()
-        return Data(bytes: fieldStartP, count: fieldEndP! - fieldStartP)
+        return unsafe Data(bytes: fieldStartP, count: p - fieldStartP)
     }
 
-    /// Private: decode a fixed-length number.
     private mutating func decodeLittleEndianInteger<T: FixedWidthInteger>() throws -> T {
         let size = MemoryLayout<T>.size
         assert(size == 4 || size == 8)
         guard available >= size else { throw BinaryDecodingError.truncated }
         defer { consume(length: size) }
-        return T(littleEndian: p.loadUnaligned(as: T.self))
+        return unsafe T(littleEndian: p.loadUnaligned(as: T.self))
     }
 
     private mutating func decodeFloat() throws -> Float {
@@ -1506,22 +1415,10 @@ internal struct BinaryDecoder: Decoder {
         return Double(bitPattern: nativeEndianBytes)
     }
 
-    /// Private: Get the start and length for the body of
-    /// a length-delimited field.
     private mutating func getFieldBodyBytes(count: inout Int) throws -> UnsafeRawPointer {
         let length = try decodeVarint()
 
-        // Bytes and Strings have a max size of 2GB. And since messages are on
-        // the wire as bytes/length delimited, they also have a 2GB size limit.
-        // The upstream C++ does the same sort of enforcement (see
-        // parse_context, delimited_message_util, message_lite, etc.).
-        // https://protobuf.dev/programming-guides/encoding/#cheat-sheet
-        //
-        // This function does get called in some package decode handling, but
-        // that is length delimited on the wire, so the spec would imply
-        // the limit still applies.
         guard length < 0x7fff_ffff else {
-            // Reuse existing error to avoid breaking change of changing thrown error
             throw BinaryDecodingError.malformedProtobuf
         }
 
@@ -1530,23 +1427,8 @@ internal struct BinaryDecoder: Decoder {
         }
 
         count = Int(length)
-        let body = p
+        let body = unsafe p
         consume(length: count)
-        return body
-    }
-}
-
-extension Array {
-    /// Reserves room for the elements of one chunk of a packed field.
-    ///
-    /// `reserveCapacity(_:)` grows the storage to exactly the requested size, so
-    /// reserving `count + n` for every chunk makes a field that is split into
-    /// many small chunks reallocate and copy the whole array each time. Only
-    /// reserve for the first chunk and let `append(_:)` grow the storage
-    /// geometrically after that.
-    fileprivate mutating func reservePackedCapacity(_ n: Int) {
-        if isEmpty {
-            reserveCapacity(n)
-        }
+        return unsafe body
     }
 }

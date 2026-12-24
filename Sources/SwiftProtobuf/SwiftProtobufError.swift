@@ -8,85 +8,28 @@
 //
 // -----------------------------------------------------------------------------
 
-/// A SwiftProtobuf specific error.
-///
-/// All errors have a high-level ``SwiftProtobufError/Code-swift.struct`` which identifies the domain
-/// of the error. For example, an issue when decoding binary data into a proto will result in a
-/// ``SwiftProtobufError/Code-swift.struct/binaryDecodingError`` error code.
-/// Errors also include a message describing what went wrong and how to remedy it (if applicable). The
-/// message is not static and may include dynamic information such as the
-/// type URL for a type that could not be decoded, for example.
-public struct SwiftProtobufError: Error, @unchecked Sendable {
-    // Note: @unchecked because we use a backing class for storage.
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 
-    private var storage: Storage
-    private mutating func ensureStorageIsUnique() {
-        if !isKnownUniquelyReferenced(&self.storage) {
-            self.storage = self.storage.copy()
-        }
-    }
+public struct SwiftProtobufError: Swift.Error, Sendable {
 
-    private final class Storage {
-        var code: Code
-        var message: String
-        var location: SourceLocation
+    public var code: Code
 
-        init(
-            code: Code,
-            message: String,
-            location: SourceLocation
-        ) {
-            self.code = code
-            self.message = message
-            self.location = location
-        }
+    package var message: String
 
-        func copy() -> Self {
-            Self(
-                code: self.code,
-                message: self.message,
-                location: self.location
-            )
-        }
-    }
-
-    /// A high-level error code to provide broad a classification.
-    public var code: Code {
-        get { self.storage.code }
-        set {
-            self.ensureStorageIsUnique()
-            self.storage.code = newValue
-        }
-    }
-
-    /// A message describing what went wrong and how it may be remedied.
-    package var message: String {
-        get { self.storage.message }
-        set {
-            self.ensureStorageIsUnique()
-            self.storage.message = newValue
-        }
-    }
-
-    private var location: SourceLocation {
-        get { self.storage.location }
-        set {
-            self.ensureStorageIsUnique()
-            self.storage.location = newValue
-        }
-    }
+    private var location: SourceLocation
 
     public init(
         code: Code,
         message: String,
         location: SourceLocation
     ) {
-        self.storage = Storage(code: code, message: message, location: location)
+        self.code = code
+        self.message = message
+        self.location = location
     }
 }
 
 extension SwiftProtobufError {
-    /// A high level indication of the kind of error being thrown.
     public struct Code: Hashable, Sendable, CustomStringConvertible {
         private enum Wrapped: Hashable, Sendable, CustomStringConvertible {
             case binaryDecodingError
@@ -99,19 +42,22 @@ extension SwiftProtobufError {
                 switch self {
                 case .binaryDecodingError:
                     return "Binary decoding error"
+
                 case .binaryStreamDecodingError:
                     return "Stream decoding error"
+
                 case .jsonDecodingError:
                     return "JSON decoding error"
+
                 case .jsonEncodingError:
                     return "JSON encoding error"
+
                 case .textFormatDecodingError:
                     return "TextFormat decoding error"
                 }
             }
         }
 
-        /// This Code's description.
         public var description: String {
             String(describing: self.code)
         }
@@ -121,42 +67,32 @@ extension SwiftProtobufError {
             self.code = code
         }
 
-        /// Errors arising from binary decoding of data into protobufs.
         public static var binaryDecodingError: Self {
             Self(.binaryDecodingError)
         }
 
-        /// Errors arising from decoding streams of binary messages. These errors have to do with the framing
-        /// of the messages in the stream, or the stream as a whole.
         public static var binaryStreamDecodingError: Self {
             Self(.binaryStreamDecodingError)
         }
 
-        /// Errors arising from JSON decoding of data into protobufs.
         public static var jsonDecodingError: Self {
             Self(.jsonDecodingError)
         }
 
-        /// Errors arising from JSON encoding of messages.
         public static var jsonEncodingError: Self {
             Self(.jsonEncodingError)
         }
 
-        /// Errors arising from TextFormat decoding of data into protobufs.
         public static var textFormatDecodingError: Self {
             Self(.textFormatDecodingError)
         }
     }
 
-    /// A location within source code.
     public struct SourceLocation: Sendable, Hashable {
-        /// The function in which the error was thrown.
         public var function: String
 
-        /// The file in which the error was thrown.
         public var file: String
 
-        /// The line on which the error was thrown.
         public var line: Int
 
         public init(function: String, file: String, line: Int) {
@@ -188,12 +124,8 @@ extension SwiftProtobufError: CustomDebugStringConvertible {
     }
 }
 
-// - MARK: Common errors
-
 extension SwiftProtobufError {
-    /// Errors arising from binary decoding of data into protobufs.
     public enum BinaryDecoding {
-        /// Message is too large. Bytes and Strings have a max size of 2GB.
         public static func tooLarge(
             function: String = #function,
             file: String = #fileID,
@@ -207,10 +139,7 @@ extension SwiftProtobufError {
         }
     }
 
-    /// Errors arising from decoding streams of binary messages. These errors have to do with the framing
-    /// of the messages in the stream, or the stream as a whole.
     public enum BinaryStreamDecoding {
-        /// Message is too large. Bytes and Strings have a max size of 2GB.
         public static func tooLarge(
             function: String = #function,
             file: String = #fileID,
@@ -223,8 +152,6 @@ extension SwiftProtobufError {
             )
         }
 
-        /// While attempting to read the length of a message on the stream, the
-        /// bytes were malformed for the protobuf format.
         public static func malformedLength(
             function: String = #function,
             file: String = #fileID,
@@ -240,13 +167,6 @@ extension SwiftProtobufError {
             )
         }
 
-        /// This isn't really an error. `InputStream` documents that
-        /// `hasBytesAvailable` _may_ return `True` if a read is needed to
-        /// determine if there really are bytes available. So this "error" is thrown
-        /// when a `parse` or `merge` fails because there were no bytes available.
-        /// If this is raised, the callers should decide via what ever other means
-        /// are correct if the stream has completely ended or if more bytes might
-        /// eventually show up.
         public static func noBytesAvailable(
             function: String = #function,
             file: String = #fileID,
@@ -263,10 +183,7 @@ extension SwiftProtobufError {
         }
     }
 
-    /// Errors arising from JSON decoding of data into protobufs.
     public enum JSONDecoding {
-        /// While decoding a `google.protobuf.Any` encountered a malformed `@type` key for
-        /// the `type_url` field.
         public static func invalidAnyTypeURL(
             type_url: String,
             function: String = #function,
@@ -280,7 +197,6 @@ extension SwiftProtobufError {
             )
         }
 
-        /// While decoding a `google.protobuf.Any` no `@type` field but the message had other fields.
         public static func emptyAnyTypeURL(
             function: String = #function,
             file: String = #fileID,
@@ -293,7 +209,6 @@ extension SwiftProtobufError {
             )
         }
 
-        /// While decoding a `google.protobuf.Any` encountered more than one `@type` key.
         public static func duplicateAnyTypeURL(
             type_url: String,
             duplicate_type_url: String,
@@ -309,7 +224,6 @@ extension SwiftProtobufError {
             )
         }
 
-        /// A field occurred more than once in the same JSON object.
         public static func duplicateField(
             function: String = #function,
             file: String = #fileID,
@@ -323,9 +237,7 @@ extension SwiftProtobufError {
         }
     }
 
-    /// Errors arising from JSON encoding of messages.
     public enum JSONEncoding {
-        /// While encoding a `google.protobuf.Any` encountered a malformed `type_url` field.
         public static func invalidAnyTypeURL(
             type_url: String,
             function: String = #function,
@@ -339,7 +251,6 @@ extension SwiftProtobufError {
             )
         }
 
-        /// While encoding a `google.protobuf.Any` encountered an empty `type_url` field.
         public static func emptyAnyTypeURL(
             function: String = #function,
             file: String = #fileID,
@@ -353,9 +264,7 @@ extension SwiftProtobufError {
         }
     }
 
-    /// Errors arising from TextFormat decoding of data into protobufs.
     public enum TextFormatDecoding {
-        /// A singular field occurred more than once in the same message.
         public static func duplicateSingularField(
             function: String = #function,
             file: String = #fileID,

@@ -15,10 +15,12 @@
 // license that can be found in the LICENSE file or at
 // https://developers.google.com/open-source/licenses/bsd
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+public import FoundationEssentials
 #else
-import Foundation
+public import Foundation
 #endif
 // 'import SwiftProtobuf' suppressed, this proto file is meant to be bundled in the runtime.
 
@@ -111,7 +113,7 @@ public nonisolated struct Google_Protobuf_Any: @unchecked Sendable {
 
   public init() {}
 
-  internal var _storage = _StorageClass.defaultInstance
+  internal var _storage = unsafe _StorageClass.defaultInstance
 }
 
 // MARK: - Code below here is support for the SwiftProtobuf runtime.

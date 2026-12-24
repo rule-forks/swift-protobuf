@@ -7,59 +7,33 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Helper functions to ZigZag encode and decode signed integers.
 ///
 // -----------------------------------------------------------------------------
 
-/// Contains helper methods to ZigZag encode and decode signed integers.
+internal import Google_Protocol_Buffers
+
 internal enum ZigZag {
+}
 
-    /// Return a 32-bit ZigZag-encoded value.
-    ///
-    /// ZigZag encodes signed integers into values that can be efficiently encoded with varint.
-    /// (Otherwise, negative values must be sign-extended to 64 bits to be varint encoded, always
-    /// taking 10 bytes on the wire.)
-    ///
-    /// - Parameter value: A signed 32-bit integer.
-    /// - Returns: An unsigned 32-bit integer representing the ZigZag-encoded value.
+extension ZigZag {
+
     static func encoded(_ value: Int32) -> UInt32 {
-        UInt32(bitPattern: (value << 1) ^ (value >> 31))
+        Google.ProtocolBuffers.Varint(zigZag: value).uint32
     }
 
-    /// Return a 64-bit ZigZag-encoded value.
-    ///
-    /// ZigZag encodes signed integers into values that can be efficiently encoded with varint.
-    /// (Otherwise, negative values must be sign-extended to 64 bits to be varint encoded, always
-    /// taking 10 bytes on the wire.)
-    ///
-    /// - Parameter value: A signed 64-bit integer.
-    /// - Returns: An unsigned 64-bit integer representing the ZigZag-encoded value.
     static func encoded(_ value: Int64) -> UInt64 {
-        UInt64(bitPattern: (value << 1) ^ (value >> 63))
+        Google.ProtocolBuffers.Varint(zigZag: value).uint64
     }
 
-    /// Return a 32-bit ZigZag-decoded value.
-    ///
-    /// ZigZag enocdes signed integers into values that can be efficiently encoded with varint.
-    /// (Otherwise, negative values must be sign-extended to 64 bits to be varint encoded, always
-    /// taking 10 bytes on the wire.)
-    ///
-    /// - Parameter value: An unsigned 32-bit ZagZag-encoded integer.
-    /// - Returns: The signed 32-bit decoded value.
     static func decoded(_ value: UInt32) -> Int32 {
-        Int32(value >> 1) ^ -Int32(value & 1)
+        Google.ProtocolBuffers.Varint(value).sint32
     }
 
-    /// Return a 64-bit ZigZag-decoded value.
-    ///
-    /// ZigZag enocdes signed integers into values that can be efficiently encoded with varint.
-    /// (Otherwise, negative values must be sign-extended to 64 bits to be varint encoded, always
-    /// taking 10 bytes on the wire.)
-    ///
-    /// - Parameter value: An unsigned 64-bit ZigZag-encoded integer.
-    /// - Returns: The signed 64-bit decoded value.
     static func decoded(_ value: UInt64) -> Int64 {
-        Int64(value >> 1) ^ -Int64(value & 1)
+        Google.ProtocolBuffers.Varint(value).sint64
     }
 }

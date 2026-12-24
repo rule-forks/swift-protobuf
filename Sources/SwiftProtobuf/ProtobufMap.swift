@@ -12,28 +12,36 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-/// SwiftProtobuf Internal: Support for Encoding/Decoding.
 public struct _ProtobufMap<KeyType: MapKeyType, ValueType: FieldType> {
+}
+
+public struct _ProtobufMessageMap<KeyType: MapKeyType, ValueType: Message & Hashable> {
+}
+
+public struct _ProtobufEnumMap<KeyType: MapKeyType, ValueType: Enum> {
+}
+
+extension _ProtobufMap {
     public typealias Key = KeyType.BaseType
     public typealias Value = ValueType.BaseType
     public typealias BaseType = [Key: Value]
 }
 
-/// SwiftProtobuf Internal: Support for Encoding/Decoding.
-public struct _ProtobufMessageMap<KeyType: MapKeyType, ValueType: Message & Hashable> {
+extension _ProtobufMessageMap {
     public typealias Key = KeyType.BaseType
     public typealias Value = ValueType
     public typealias BaseType = [Key: Value]
 }
 
-/// SwiftProtobuf Internal: Support for Encoding/Decoding.
-public struct _ProtobufEnumMap<KeyType: MapKeyType, ValueType: Enum> {
+extension _ProtobufEnumMap {
     public typealias Key = KeyType.BaseType
     public typealias Value = ValueType
     public typealias BaseType = [Key: Value]

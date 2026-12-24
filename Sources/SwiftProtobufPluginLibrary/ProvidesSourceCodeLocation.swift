@@ -8,17 +8,15 @@
 //
 // -----------------------------------------------------------------------------
 
-import Foundation
-import SwiftProtobuf
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 
-/// Protocol that all the Descriptors conform to for original .proto file
-/// location lookup.
+internal import Foundation
+public import SwiftProtobuf
+
 public protocol ProvidesSourceCodeLocation {
-    /// Returns the Location of a given object (Descriptor).
     var sourceCodeInfoLocation: Google_Protobuf_SourceCodeInfo.Location? { get }
 }
 
-/// Default implementation for things that support ProvidesLocationPath.
 extension ProvidesSourceCodeLocation where Self: ProvidesLocationPath {
     public var sourceCodeInfoLocation: Google_Protobuf_SourceCodeInfo.Location? {
         var path = IndexPath()
@@ -28,7 +26,6 @@ extension ProvidesSourceCodeLocation where Self: ProvidesLocationPath {
 }
 
 extension ProvidesSourceCodeLocation {
-    /// Helper to get a source comments as a string.
     public func protoSourceComments(
         commentPrefix: String = "///",
         leadingDetachedPrefix: String? = nil

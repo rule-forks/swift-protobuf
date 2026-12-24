@@ -7,23 +7,23 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Helpers for info about the SwiftProtobuf library itself.
 ///
 // -----------------------------------------------------------------------------
 
-import Foundation
-import SwiftProtobuf
+internal import Foundation
+public import SwiftProtobuf
 
-/// Helpers about the library.
 public enum SwiftProtobufInfo {
-    /// Proto Files that ship with the library.
+}
+
+extension SwiftProtobufInfo {
     public static let bundledProtoFiles: Set<String> = [
         "google/protobuf/any.proto",
         "google/protobuf/api.proto",
-        // Even though descriptor.proto is *not* a WKT, it is included in the
-        // library so developers trying to compile .proto files with message,
-        // field, or file extensions don't have to generate it.
         "google/protobuf/descriptor.proto",
         "google/protobuf/duration.proto",
         "google/protobuf/empty.proto",
@@ -35,13 +35,11 @@ public enum SwiftProtobufInfo {
         "google/protobuf/wrappers.proto",
     ]
 
-    /// Checks if a `Google_Protobuf_FileDescriptorProto` is a library bundled proto file.
     @available(*, deprecated, message: "Use the version that takes a FileDescriptor instead.")
     public static func isBundledProto(file: Google_Protobuf_FileDescriptorProto) -> Bool {
         file.package == "google.protobuf" && bundledProtoFiles.contains(file.name)
     }
 
-    /// Checks if a `FileDescriptor` is a library bundled proto file.
     public static func isBundledProto(file: FileDescriptor) -> Bool {
         file.package == "google.protobuf" && bundledProtoFiles.contains(file.name)
     }

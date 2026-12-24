@@ -7,6 +7,8 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Serialization/deserialization support for each proto field type.
 ///
@@ -23,27 +25,17 @@
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    public import FoundationEssentials
 #else
-import Foundation
+    public import Foundation
 #endif
 
-// Note: The protobuf- and JSON-specific methods here are defined
-// in ProtobufTypeAdditions.swift and JSONTypeAdditions.swift
 @preconcurrency
 public protocol FieldType: Sendable {
-    // The Swift type used to store data for this field.  For example,
-    // proto "sint32" fields use Swift "Int32" type.
     associatedtype BaseType: Hashable, Sendable
 
-    // The default value for this field type before it has been set.
-    // This is also used, for example, when JSON decodes a "null"
-    // value for a field.
     static var proto3DefaultValue: BaseType { get }
 
-    // Generic reflector methods for looking up the correct
-    // encoding/decoding for extension fields, map keys, and map
-    // values.
     static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws
     static func decodeRepeated<D: Decoder>(value: inout [BaseType], from decoder: inout D) throws
     static func visitSingular<V: Visitor>(value: BaseType, fieldNumber: Int, with visitor: inout V) throws
@@ -51,40 +43,67 @@ public protocol FieldType: Sendable {
     static func visitPacked<V: Visitor>(value: [BaseType], fieldNumber: Int, with visitor: inout V) throws
 }
 
-///
-/// Marker protocol for types that can be used as map keys
-///
 @preconcurrency
 public protocol MapKeyType: FieldType {
-    /// A comparison function for where order is needed.  Can't use `Comparable`
-    /// because `Bool` doesn't conform, and since it is `public` there is no way
-    /// to add a conformance internal to SwiftProtobuf.
     static func _lessThan(lhs: BaseType, rhs: BaseType) -> Bool
 }
 
-// Default impl for anything `Comparable`
 extension MapKeyType where BaseType: Comparable {
     public static func _lessThan(lhs: BaseType, rhs: BaseType) -> Bool {
         lhs < rhs
     }
 }
 
-///
-/// Marker Protocol for types that can be used as map values.
-///
 @preconcurrency
 public protocol MapValueType: FieldType {
 }
 
-//
-// We have a struct for every basic proto field type which provides
-// serialization/deserialization support as static methods.
-//
-
-///
-/// Float traits
-///
 public struct ProtobufFloat: FieldType, MapValueType {
+}
+
+public struct ProtobufDouble: FieldType, MapValueType {
+}
+
+public struct ProtobufInt32: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufInt64: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufUInt32: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufUInt64: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufSInt32: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufSInt64: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufFixed32: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufFixed64: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufSFixed32: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufSFixed64: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufBool: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufString: FieldType, MapKeyType, MapValueType {
+}
+
+public struct ProtobufBytes: FieldType, MapValueType {
+}
+
+extension ProtobufFloat {
     public typealias BaseType = Float
     public static var proto3DefaultValue: Float { 0.0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -104,10 +123,7 @@ public struct ProtobufFloat: FieldType, MapValueType {
     }
 }
 
-///
-/// Double
-///
-public struct ProtobufDouble: FieldType, MapValueType {
+extension ProtobufDouble {
     public typealias BaseType = Double
     public static var proto3DefaultValue: Double { 0.0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -127,10 +143,7 @@ public struct ProtobufDouble: FieldType, MapValueType {
     }
 }
 
-///
-/// Int32
-///
-public struct ProtobufInt32: FieldType, MapKeyType, MapValueType {
+extension ProtobufInt32 {
     public typealias BaseType = Int32
     public static var proto3DefaultValue: Int32 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -150,11 +163,7 @@ public struct ProtobufInt32: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// Int64
-///
-
-public struct ProtobufInt64: FieldType, MapKeyType, MapValueType {
+extension ProtobufInt64 {
     public typealias BaseType = Int64
     public static var proto3DefaultValue: Int64 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -174,10 +183,7 @@ public struct ProtobufInt64: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// UInt32
-///
-public struct ProtobufUInt32: FieldType, MapKeyType, MapValueType {
+extension ProtobufUInt32 {
     public typealias BaseType = UInt32
     public static var proto3DefaultValue: UInt32 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -197,11 +203,7 @@ public struct ProtobufUInt32: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// UInt64
-///
-
-public struct ProtobufUInt64: FieldType, MapKeyType, MapValueType {
+extension ProtobufUInt64 {
     public typealias BaseType = UInt64
     public static var proto3DefaultValue: UInt64 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -221,10 +223,7 @@ public struct ProtobufUInt64: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// SInt32
-///
-public struct ProtobufSInt32: FieldType, MapKeyType, MapValueType {
+extension ProtobufSInt32 {
     public typealias BaseType = Int32
     public static var proto3DefaultValue: Int32 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -244,11 +243,7 @@ public struct ProtobufSInt32: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// SInt64
-///
-
-public struct ProtobufSInt64: FieldType, MapKeyType, MapValueType {
+extension ProtobufSInt64 {
     public typealias BaseType = Int64
     public static var proto3DefaultValue: Int64 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -268,10 +263,7 @@ public struct ProtobufSInt64: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// Fixed32
-///
-public struct ProtobufFixed32: FieldType, MapKeyType, MapValueType {
+extension ProtobufFixed32 {
     public typealias BaseType = UInt32
     public static var proto3DefaultValue: UInt32 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -291,10 +283,7 @@ public struct ProtobufFixed32: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// Fixed64
-///
-public struct ProtobufFixed64: FieldType, MapKeyType, MapValueType {
+extension ProtobufFixed64 {
     public typealias BaseType = UInt64
     public static var proto3DefaultValue: UInt64 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -314,10 +303,7 @@ public struct ProtobufFixed64: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// SFixed32
-///
-public struct ProtobufSFixed32: FieldType, MapKeyType, MapValueType {
+extension ProtobufSFixed32 {
     public typealias BaseType = Int32
     public static var proto3DefaultValue: Int32 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -337,10 +323,7 @@ public struct ProtobufSFixed32: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// SFixed64
-///
-public struct ProtobufSFixed64: FieldType, MapKeyType, MapValueType {
+extension ProtobufSFixed64 {
     public typealias BaseType = Int64
     public static var proto3DefaultValue: Int64 { 0 }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -360,10 +343,7 @@ public struct ProtobufSFixed64: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// Bool
-///
-public struct ProtobufBool: FieldType, MapKeyType, MapValueType {
+extension ProtobufBool {
     public typealias BaseType = Bool
     public static var proto3DefaultValue: Bool { false }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -382,7 +362,6 @@ public struct ProtobufBool: FieldType, MapKeyType, MapValueType {
         try visitor.visitPackedBoolField(value: value, fieldNumber: fieldNumber)
     }
 
-    /// Custom _lessThan since `Bool` isn't `Comparable`.
     public static func _lessThan(lhs: BaseType, rhs: BaseType) -> Bool {
         if !lhs {
             return rhs
@@ -391,10 +370,7 @@ public struct ProtobufBool: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// String
-///
-public struct ProtobufString: FieldType, MapKeyType, MapValueType {
+extension ProtobufString {
     public typealias BaseType = String
     public static var proto3DefaultValue: String { String() }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {
@@ -414,10 +390,7 @@ public struct ProtobufString: FieldType, MapKeyType, MapValueType {
     }
 }
 
-///
-/// Bytes
-///
-public struct ProtobufBytes: FieldType, MapValueType {
+extension ProtobufBytes {
     public typealias BaseType = Data
     public static var proto3DefaultValue: Data { Data() }
     public static func decodeSingular<D: Decoder>(value: inout BaseType?, from decoder: inout D) throws {

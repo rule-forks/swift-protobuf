@@ -13,11 +13,12 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
 
 extension Google_Protobuf_FileDescriptorProto {
-    // Field numbers used to collect .proto file comments.
     struct FieldNumbers {
         static let syntax: Int = 12
         static let edition: Int = 14

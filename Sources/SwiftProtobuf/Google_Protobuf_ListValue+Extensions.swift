@@ -13,13 +13,11 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 extension Google_Protobuf_ListValue: ExpressibleByArrayLiteral {
-    // TODO: Give this a direct array interface by proxying the interesting
-    // bits down to values
     public typealias Element = Google_Protobuf_Value
 
-    /// Creates a new ``Google_Protobuf_ListValue`` from an array literal containing
-    /// ``Google_Protobuf_Value`` elements.
     public init(arrayLiteral elements: Element...) {
         self.init(values: elements)
     }
@@ -44,9 +42,6 @@ extension Google_Protobuf_ListValue: _CustomJSONCodable {
             return
         }
         try decoder.scanner.skipRequiredArrayStart()
-        // When a JSON array becomes a google.protobuf.List, that means we're
-        // adding an "object" to the depth of objects modeled, so manually
-        // include that in the recursion usage.
         try decoder.scanner.incrementRecursionDepth()
         defer { decoder.scanner.decrementRecursionDepth() }
         if decoder.scanner.skipOptionalArrayEnd() {
@@ -65,19 +60,11 @@ extension Google_Protobuf_ListValue: _CustomJSONCodable {
 }
 
 extension Google_Protobuf_ListValue {
-    /// Creates a new ``Google_Protobuf_ListValue`` from the given array of
-    /// ``Google_Protobuf_Value`` elements.
-    ///
-    /// - Parameter values: The list of ``Google_Protobuf_Value`` messages from
-    ///   which to create the ``Google_Protobuf_ListValue``.
     public init(values: [Google_Protobuf_Value]) {
         self.init()
         self.values = values
     }
 
-    /// Accesses the ``Google_Protobuf_Value`` at the specified position.
-    ///
-    /// - Parameter index: The position of the element to access.
     public subscript(index: Int) -> Google_Protobuf_Value {
         get { values[index] }
         set(newValue) { values[index] = newValue }

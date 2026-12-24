@@ -7,23 +7,19 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Test format decoding engine.
 ///
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-///
-/// Provides a higher-level interface to the token stream coming
-/// from a TextFormatScanner.  In particular, this provides
-/// single-token pushback and convenience functions for iterating
-/// over complex structures.
-///
 internal struct TextFormatDecoder: Decoder {
     internal var scanner: TextFormatScanner
     private var fieldCount = 0
@@ -33,12 +29,6 @@ internal struct TextFormatDecoder: Decoder {
     private let fieldNameMap: _NameMap
     private let messageType: any Message.Type
 
-    internal var options: TextFormatDecodingOptions {
-        scanner.options
-    }
-
-    internal var complete: Bool { scanner.complete }
-
     internal init(
         messageType: any Message.Type,
         utf8Pointer: UnsafeRawPointer,
@@ -46,7 +36,7 @@ internal struct TextFormatDecoder: Decoder {
         options: TextFormatDecodingOptions,
         extensions: (any ExtensionMap)?
     ) throws {
-        scanner = TextFormatScanner(utf8Pointer: utf8Pointer, count: count, options: options, extensions: extensions)
+        scanner = unsafe TextFormatScanner(utf8Pointer: utf8Pointer, count: count, options: options, extensions: extensions)
         guard let nameProviding = (messageType as? any _ProtoNameProviding.Type) else {
             throw TextFormatDecodingError.missingFieldNames
         }
@@ -64,6 +54,15 @@ internal struct TextFormatDecoder: Decoder {
         fieldNameMap = nameProviding._protobuf_nameMap
         self.messageType = messageType
     }
+}
+
+extension TextFormatDecoder {
+
+    internal var options: TextFormatDecodingOptions {
+        scanner.options
+    }
+
+    internal var complete: Bool { scanner.complete }
 
     mutating func handleConflictingOneOf() throws {
         throw TextFormatDecodingError.conflictingOneOf
@@ -73,17 +72,18 @@ internal struct TextFormatDecoder: Decoder {
         if fieldCount > 0 {
             scanner.skipOptionalSeparator()
         }
-        if let fieldNumber = try scanner.nextFieldNumber(
-            names: fieldNameMap,
-            messageType: messageType,
-            terminator: terminator
-        ) {
-            fieldCount += 1
-            currentFieldNumber = fieldNumber
-            return fieldNumber
-        } else {
+        guard
+            let fieldNumber = try scanner.nextFieldNumber(
+                names: fieldNameMap,
+                messageType: messageType,
+                terminator: terminator
+            )
+        else {
             return nil
         }
+        fieldCount += 1
+        currentFieldNumber = fieldNumber
+        return fieldNumber
     }
 
     internal mutating func nextAnyField() throws -> TextFormatScanner.AnyField? {
@@ -98,6 +98,7 @@ internal struct TextFormatDecoder: Decoder {
         switch field {
         case .fieldNumber(let fieldNumber):
             currentFieldNumber = fieldNumber
+
         case .anyURL:
             currentFieldNumber = 0
         }
@@ -105,7 +106,6 @@ internal struct TextFormatDecoder: Decoder {
     }
 
     private mutating func checkSingularField() throws {
-        // Field number 0 is never a real field; map entries use it to skip this check.
         guard currentFieldNumber != 0 else { return }
         guard decodedSingularFields.insert(currentFieldNumber).inserted else {
             throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
@@ -475,21 +475,19 @@ internal struct TextFormatDecoder: Decoder {
     }
 
     private mutating func decodeEnum<E: Enum>() throws -> E where E.RawValue == Int {
-        if let name = try scanner.nextOptionalEnumName() {
-            if let b = E(forProtoName: name) {
-                return b
-            } else {
+        if let name = try unsafe scanner.nextOptionalEnumName() {
+            guard let b = unsafe E(forProtoName: name) else {
                 throw TextFormatDecodingError.unrecognizedEnumValue
             }
+            return b
         }
         let number = try scanner.nextSInt()
         if number >= Int64(Int32.min) && number <= Int64(Int32.max) {
             let n = Int32(truncatingIfNeeded: number)
-            if let e = E(rawValue: Int(n)) {
-                return e
-            } else {
+            guard let e = E(rawValue: Int(n)) else {
                 throw TextFormatDecodingError.unrecognizedEnumValue
             }
+            return e
         }
         throw TextFormatDecodingError.malformedText
 
@@ -606,8 +604,6 @@ internal struct TextFormatDecoder: Decoder {
         mapType: _ProtobufMap<KeyType, ValueType>.Type,
         value: inout _ProtobufMap<KeyType, ValueType>.BaseType
     ) throws {
-        // Map entries check key/value presence directly, so field number 0
-        // turns off the per-message duplicate tracking while decoding them.
         let savedFieldNumber = currentFieldNumber
         currentFieldNumber = 0
         defer { currentFieldNumber = savedFieldNumber }
@@ -617,38 +613,38 @@ internal struct TextFormatDecoder: Decoder {
         let ignoreExtensionFields = options.ignoreUnknownExtensionFields
         while true {
             if scanner.skipOptionalObjectEnd(terminator) {
-                if let keyField = keyField, let valueField = valueField {
-                    value[keyField] = valueField
-                    return
-                } else {
+                guard let keyField, let valueField else {
                     throw TextFormatDecodingError.malformedText
                 }
+                value[keyField] = valueField
+                return
             }
-            if let key = try scanner.nextKey(allowExtensions: ignoreExtensionFields) {
-                switch key {
-                case "key", "1":
-                    if keyField != nil {
-                        throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
-                    }
-                    try KeyType.decodeSingular(value: &keyField, from: &self)
-                case "value", "2":
-                    if valueField != nil {
-                        throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
-                    }
-                    try ValueType.decodeSingular(value: &valueField, from: &self)
-                default:
-                    if ignoreExtensionFields && key.hasPrefix("[") {
-                        try scanner.skipUnknownFieldValue()
-                    } else if options.ignoreUnknownFields && !key.hasPrefix("[") {
-                        try scanner.skipUnknownFieldValue()
-                    } else {
-                        throw TextFormatDecodingError.unknownField
-                    }
-                }
-                scanner.skipOptionalSeparator()
-            } else {
+            guard let key = try scanner.nextKey(allowExtensions: ignoreExtensionFields) else {
                 throw TextFormatDecodingError.malformedText
             }
+            switch key {
+            case "key", "1":
+                if keyField != nil {
+                    throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
+                }
+                try KeyType.decodeSingular(value: &keyField, from: &self)
+
+            case "value", "2":
+                if valueField != nil {
+                    throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
+                }
+                try ValueType.decodeSingular(value: &valueField, from: &self)
+
+            default:
+                if ignoreExtensionFields && key.hasPrefix("[") {
+                    try scanner.skipUnknownFieldValue()
+                } else if options.ignoreUnknownFields && !key.hasPrefix("[") {
+                    try scanner.skipUnknownFieldValue()
+                } else {
+                    throw TextFormatDecodingError.unknownField
+                }
+            }
+            scanner.skipOptionalSeparator()
         }
     }
 
@@ -679,8 +675,6 @@ internal struct TextFormatDecoder: Decoder {
         mapType: _ProtobufEnumMap<KeyType, ValueType>.Type,
         value: inout _ProtobufEnumMap<KeyType, ValueType>.BaseType
     ) throws where ValueType.RawValue == Int {
-        // Map entries check key/value presence directly, so field number 0
-        // turns off the per-message duplicate tracking while decoding them.
         let savedFieldNumber = currentFieldNumber
         currentFieldNumber = 0
         defer { currentFieldNumber = savedFieldNumber }
@@ -690,38 +684,38 @@ internal struct TextFormatDecoder: Decoder {
         let ignoreExtensionFields = options.ignoreUnknownExtensionFields
         while true {
             if scanner.skipOptionalObjectEnd(terminator) {
-                if let keyField = keyField, let valueField = valueField {
-                    value[keyField] = valueField
-                    return
-                } else {
+                guard let keyField, let valueField else {
                     throw TextFormatDecodingError.malformedText
                 }
+                value[keyField] = valueField
+                return
             }
-            if let key = try scanner.nextKey(allowExtensions: ignoreExtensionFields) {
-                switch key {
-                case "key", "1":
-                    if keyField != nil {
-                        throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
-                    }
-                    try KeyType.decodeSingular(value: &keyField, from: &self)
-                case "value", "2":
-                    if valueField != nil {
-                        throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
-                    }
-                    try decodeSingularEnumField(value: &valueField)
-                default:
-                    if ignoreExtensionFields && key.hasPrefix("[") {
-                        try scanner.skipUnknownFieldValue()
-                    } else if options.ignoreUnknownFields && !key.hasPrefix("[") {
-                        try scanner.skipUnknownFieldValue()
-                    } else {
-                        throw TextFormatDecodingError.unknownField
-                    }
-                }
-                scanner.skipOptionalSeparator()
-            } else {
+            guard let key = try scanner.nextKey(allowExtensions: ignoreExtensionFields) else {
                 throw TextFormatDecodingError.malformedText
             }
+            switch key {
+            case "key", "1":
+                if keyField != nil {
+                    throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
+                }
+                try KeyType.decodeSingular(value: &keyField, from: &self)
+
+            case "value", "2":
+                if valueField != nil {
+                    throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
+                }
+                try decodeSingularEnumField(value: &valueField)
+
+            default:
+                if ignoreExtensionFields && key.hasPrefix("[") {
+                    try scanner.skipUnknownFieldValue()
+                } else if options.ignoreUnknownFields && !key.hasPrefix("[") {
+                    try scanner.skipUnknownFieldValue()
+                } else {
+                    throw TextFormatDecodingError.unknownField
+                }
+            }
+            scanner.skipOptionalSeparator()
         }
     }
 
@@ -752,8 +746,6 @@ internal struct TextFormatDecoder: Decoder {
         mapType: _ProtobufMessageMap<KeyType, ValueType>.Type,
         value: inout _ProtobufMessageMap<KeyType, ValueType>.BaseType
     ) throws {
-        // Map entries check key/value presence directly, so field number 0
-        // turns off the per-message duplicate tracking while decoding them.
         let savedFieldNumber = currentFieldNumber
         currentFieldNumber = 0
         defer { currentFieldNumber = savedFieldNumber }
@@ -763,38 +755,38 @@ internal struct TextFormatDecoder: Decoder {
         let ignoreExtensionFields = options.ignoreUnknownExtensionFields
         while true {
             if scanner.skipOptionalObjectEnd(terminator) {
-                if let keyField = keyField, let valueField = valueField {
-                    value[keyField] = valueField
-                    return
-                } else {
+                guard let keyField, let valueField else {
                     throw TextFormatDecodingError.malformedText
                 }
+                value[keyField] = valueField
+                return
             }
-            if let key = try scanner.nextKey(allowExtensions: ignoreExtensionFields) {
-                switch key {
-                case "key", "1":
-                    if keyField != nil {
-                        throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
-                    }
-                    try KeyType.decodeSingular(value: &keyField, from: &self)
-                case "value", "2":
-                    if valueField != nil {
-                        throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
-                    }
-                    try decodeSingularMessageField(value: &valueField)
-                default:
-                    if ignoreExtensionFields && key.hasPrefix("[") {
-                        try scanner.skipUnknownFieldValue()
-                    } else if options.ignoreUnknownFields && !key.hasPrefix("[") {
-                        try scanner.skipUnknownFieldValue()
-                    } else {
-                        throw TextFormatDecodingError.unknownField
-                    }
-                }
-                scanner.skipOptionalSeparator()
-            } else {
+            guard let key = try scanner.nextKey(allowExtensions: ignoreExtensionFields) else {
                 throw TextFormatDecodingError.malformedText
             }
+            switch key {
+            case "key", "1":
+                if keyField != nil {
+                    throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
+                }
+                try KeyType.decodeSingular(value: &keyField, from: &self)
+
+            case "value", "2":
+                if valueField != nil {
+                    throw SwiftProtobufError.TextFormatDecoding.duplicateSingularField()
+                }
+                try decodeSingularMessageField(value: &valueField)
+
+            default:
+                if ignoreExtensionFields && key.hasPrefix("[") {
+                    try scanner.skipUnknownFieldValue()
+                } else if options.ignoreUnknownFields && !key.hasPrefix("[") {
+                    try scanner.skipUnknownFieldValue()
+                } else {
+                    throw TextFormatDecodingError.unknownField
+                }
+            }
+            scanner.skipOptionalSeparator()
         }
     }
 
@@ -834,9 +826,6 @@ internal struct TextFormatDecoder: Decoder {
                     fieldValue = try ext._protobuf_newField(decoder: &self)
                 }
                 if fieldValue == nil {
-                    // Really things should never get here, for TextFormat, decoding
-                    // the value should always work or throw an error.  This specific
-                    // error result is to allow this to be more detectable.
                     throw TextFormatDecodingError.internalExtensionError
                 }
             }

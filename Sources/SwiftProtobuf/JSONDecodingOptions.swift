@@ -12,19 +12,11 @@
 ///
 // -----------------------------------------------------------------------------
 
-/// Options for JSONDecoding.
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 public struct JSONDecodingOptions: Sendable {
-    /// The maximum nesting of message with messages.  The default is 100.
-    ///
-    /// To prevent corrupt or malicious messages from causing stack overflows,
-    /// this controls how deep messages can be nested within other messages
-    /// while parsing.
     public var messageDepthLimit: Int = 100
 
-    /// If unknown fields in the JSON should be ignored. If they aren't
-    /// ignored, an error will be raised if one is encountered. This also
-    /// causes unknown enum values (especially string values) to be silently
-    /// ignored.
     public var ignoreUnknownFields: Bool = false
 
     public init() {}

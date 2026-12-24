@@ -7,27 +7,48 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Visitor used during binary encoding that precalcuates the size of a
 /// serialized message.
 ///
 // -----------------------------------------------------------------------------
 
+internal import Google_Protocol_Buffers
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-/// Visitor that calculates the binary-encoded size of a message so that a
-/// properly sized `Data` or `UInt8` array can be pre-allocated before
-/// serialization.
 internal struct BinaryEncodingSizeVisitor: Visitor {
 
-    /// Accumulates the required size of the message during traversal.
     var serializedSize: Int = 0
+}
 
-    init() {}
+extension BinaryEncodingSizeVisitor {
+
+    internal struct BinaryEncodingMessageSetSizeVisitor: SelectiveVisitor {
+        var serializedSize: Int = 0
+
+        mutating func visitSingularMessageField<M: Message>(value: M, fieldNumber: Int) throws {
+            var groupSize = WireFormat.MessageSet.itemTagsEncodedSize
+
+            groupSize += Varint.encodedSize(of: Int32(fieldNumber))
+
+            let messageSize = try value.serializedDataSize()
+            groupSize += Varint.encodedSize(of: UInt64(messageSize)) + messageSize
+
+            serializedSize += groupSize
+        }
+
+    }
+
+}
+
+extension BinaryEncodingSizeVisitor {
 
     mutating func visitUnknown(bytes: Data) throws {
         serializedSize += bytes.count
@@ -107,10 +128,6 @@ internal struct BinaryEncodingSizeVisitor: Visitor {
         let count = value.count
         serializedSize += tagSize + Varint.encodedSize(of: Int64(count)) + count
     }
-
-    // The default impls for visitRepeated*Field would work, but by implementing
-    // these directly, the calculation for the tag overhead can be optimized and
-    // the fixed width fields can be simple multiplication.
 
     mutating func visitRepeatedFloatField(value: [Float], fieldNumber: Int) throws {
         assert(!value.isEmpty)
@@ -215,8 +232,6 @@ internal struct BinaryEncodingSizeVisitor: Visitor {
         }
         serializedSize += tagSize * value.count + dataSize
     }
-
-    // Packed field handling.
 
     mutating func visitPackedFloatField(value: [Float], fieldNumber: Int) throws {
         assert(!value.isEmpty)
@@ -391,8 +406,6 @@ internal struct BinaryEncodingSizeVisitor: Visitor {
     }
 
     mutating func visitSingularGroupField<G: Message>(value: G, fieldNumber: Int) throws {
-        // The wire format doesn't matter here because the encoded size of the
-        // integer won't change based on the low three bits.
         let tagSize = FieldTag(
             fieldNumber: fieldNumber,
             wireFormat: .startGroup
@@ -483,12 +496,6 @@ internal struct BinaryEncodingSizeVisitor: Visitor {
         serializedSize += sizer.serializedSize
     }
 
-    /// Returns the binary-encoded size of `message`, matching what
-    /// `BinaryEncodingVisitor.encode(message:)` writes.
-    ///
-    /// A `Google_Protobuf_Any` holding a message (rather than bytes) is sized
-    /// from that message directly instead of building its `value` bytes, so
-    /// nested Anys don't get reserialized by every enclosing pass.
     static func serializedSize<M: Message>(of message: M) throws -> Int {
         if M.self == Google_Protobuf_Any.self {
             let any = message as! Google_Protobuf_Any
@@ -506,28 +513,4 @@ internal struct BinaryEncodingSizeVisitor: Visitor {
         }
         return try message.serializedDataSize()
     }
-}
-
-extension BinaryEncodingSizeVisitor {
-
-    // Helper Visitor to compute the sizes when writing out the extensions as MessageSets.
-    internal struct BinaryEncodingMessageSetSizeVisitor: SelectiveVisitor {
-        var serializedSize: Int = 0
-
-        init() {}
-
-        mutating func visitSingularMessageField<M: Message>(value: M, fieldNumber: Int) throws {
-            var groupSize = WireFormat.MessageSet.itemTagsEncodedSize
-
-            groupSize += Varint.encodedSize(of: Int32(fieldNumber))
-
-            let messageSize = try value.serializedDataSize()
-            groupSize += Varint.encodedSize(of: UInt64(messageSize)) + messageSize
-
-            serializedSize += groupSize
-        }
-
-        // SelectiveVisitor handles the rest.
-    }
-
 }

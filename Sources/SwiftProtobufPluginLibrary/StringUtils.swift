@@ -8,7 +8,9 @@
 //
 // -----------------------------------------------------------------------------
 
-import Foundation
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+public import Foundation
 
 @inlinable
 func trimWhitespace(_ s: String) -> String {

@@ -7,20 +7,23 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Text format serialization engine.
 ///
 // -----------------------------------------------------------------------------
 
+internal import Google_Protocol_Buffers
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
 private let mapNameResolver: [Int: StaticString] = [1: "key", 2: "value"]
 
-/// Visitor that serializes a message into protobuf text format.
 internal struct TextFormatEncodingVisitor: Visitor {
 
     private var encoder: TextFormatEncoder
@@ -28,18 +31,8 @@ internal struct TextFormatEncodingVisitor: Visitor {
     private var nameResolver: [Int: StaticString]
     private var extensions: ExtensionFieldValueSet?
     private let options: TextFormatEncodingOptions
-    // Since the root message doesn't start with a `visitSingularMessageField`
-    // or `visitAnyVerbose` call, the budget starts with one less depth to cover
-    // that top message (matching `TextFormatScanner`).
     internal var recursionBudget: Int = 99
 
-    /// The protobuf text produced by the visitor.
-    var result: String {
-        encoder.stringResult
-    }
-
-    /// Creates a new visitor that serializes the given message to protobuf text
-    /// format.
     init(message: any Message, options: TextFormatEncodingOptions) {
         let nameMap: _NameMap?
         if let nameProviding = message as? (any _ProtoNameProviding) {
@@ -55,20 +48,21 @@ internal struct TextFormatEncodingVisitor: Visitor {
         self.encoder = TextFormatEncoder()
         self.options = options
     }
+}
 
-    // TODO: This largely duplicates emitFieldName() below.
-    // But, it's slower so we don't want to just have emitFieldName() use
-    // formatFieldName().  Also, we need to measure whether the optimization
-    // this provides to repeated fields is worth the effort; consider just
-    // removing this and having repeated fields just re-run emitFieldName()
-    // for each item.
+extension TextFormatEncodingVisitor {
+
+    var result: String {
+        encoder.stringResult
+    }
+
     private func formatFieldName(lookingUp fieldNumber: Int) -> [UInt8] {
         var bytes = [UInt8]()
         if let protoName = nameMap?.names(for: fieldNumber)?.proto {
-            bytes.append(contentsOf: protoName.utf8Buffer)
+            unsafe bytes.append(contentsOf: protoName.utf8Buffer)
         } else if let protoName = nameResolver[fieldNumber] {
-            let buff = UnsafeBufferPointer(start: protoName.utf8Start, count: protoName.utf8CodeUnitCount)
-            bytes.append(contentsOf: buff)
+            let buff = unsafe UnsafeBufferPointer(start: protoName.utf8Start, count: protoName.utf8CodeUnitCount)
+            unsafe bytes.append(contentsOf: buff)
         } else if let extensionName = extensions?[fieldNumber]?.protobufExtension.fieldName {
             bytes.append(UInt8(ascii: "["))
             bytes.append(contentsOf: extensionName.utf8)
@@ -81,7 +75,7 @@ internal struct TextFormatEncodingVisitor: Visitor {
 
     private mutating func emitFieldName(lookingUp fieldNumber: Int) {
         if let protoName = nameMap?.names(for: fieldNumber)?.proto {
-            encoder.emitFieldName(name: protoName.utf8Buffer)
+            unsafe encoder.emitFieldName(name: protoName.utf8Buffer)
         } else if let protoName = nameResolver[fieldNumber] {
             encoder.emitFieldName(name: protoName)
         } else if let extensionName = extensions?[fieldNumber]?.protobufExtension.fieldName {
@@ -93,14 +87,11 @@ internal struct TextFormatEncodingVisitor: Visitor {
 
     mutating func visitUnknown(bytes: Data) throws {
         if options.printUnknownFields {
-            try bytes.withUnsafeBytes { (body: UnsafeRawBufferPointer) -> Void in
+            try unsafe bytes.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
                 if let baseAddress = body.baseAddress, body.count > 0 {
-                    // All fields will be directly handled, so there is no need for
-                    // the unknown field buffering/collection (when scannings to see
-                    // if something is a message, this would be extremely wasteful).
                     var binaryOptions = BinaryDecodingOptions()
                     binaryOptions.discardUnknownFields = true
-                    var decoder = BinaryDecoder(
+                    var decoder = unsafe BinaryDecoder(
                         forReadingFrom: baseAddress,
                         count: body.count,
                         options: binaryOptions
@@ -111,26 +102,10 @@ internal struct TextFormatEncodingVisitor: Visitor {
         }
     }
 
-    /// Helper for printing out unknowns.
-    ///
-    /// The implementation tries to be "helpful" and if a length delimited field
-    /// appears to be a submessage, it prints it as such. However, that opens the
-    /// door to someone sending a message with an unknown field that is a stack
-    /// bomb, i.e. - it causes this code to recurse, exhausting the stack and
-    /// thus opening up an attack vector. To keep this "help", but avoid the
-    /// attack, a limit is placed on how many times it will recurse before just
-    /// treating the length delimited fields as bytes and not trying to decode
-    /// them.
     private mutating func visitUnknown(
         decoder: inout BinaryDecoder,
         recursionBudget: Int = 10
     ) throws {
-        // This stack serves to avoid recursion for groups within groups within
-        // groups..., this avoid the stack attack that the message detection
-        // hits. No limit is placed on this because there is no stack risk with
-        // recursion, and because if a limit was hit, there is no other way to
-        // encode the group (the message field can just print as length
-        // delimited, groups don't have an option like that).
         var groupFieldNumberStack: [Int] = []
 
         while let tag = try decoder.getTag() {
@@ -142,33 +117,33 @@ internal struct TextFormatEncodingVisitor: Visitor {
                 try decoder.decodeSingularUInt64Field(value: &value)
                 encoder.putUInt64(value: value)
                 encoder.endRegularField()
-            case .fixed64:
+
+            case .i64:
                 encoder.emitFieldNumber(number: tag.fieldNumber)
                 var value: UInt64 = 0
                 encoder.startRegularField()
                 try decoder.decodeSingularFixed64Field(value: &value)
                 encoder.putUInt64Hex(value: value, digits: 16)
                 encoder.endRegularField()
-            case .lengthDelimited:
+
+            case .len:
                 encoder.emitFieldNumber(number: tag.fieldNumber)
                 var bytes = Data()
                 try decoder.decodeSingularBytesField(value: &bytes)
                 var encodeAsBytes = true
                 if bytes.count > 0 && recursionBudget > 0 {
-                    bytes.withUnsafeBytes { (body: UnsafeRawBufferPointer) -> Void in
+                    unsafe bytes.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
                         if let baseAddress = body.baseAddress, body.count > 0 {
                             do {
-                                // Walk all the fields to test if it looks like a message
-                                var testDecoder = BinaryDecoder(
+                                var testDecoder = unsafe BinaryDecoder(
                                     forReadingFrom: baseAddress,
                                     count: body.count,
                                     parent: decoder
                                 )
                                 while let _ = try testDecoder.nextFieldNumber() {
                                 }
-                                // No error?  Output the message body.
                                 encodeAsBytes = false
-                                var subDecoder = BinaryDecoder(
+                                var subDecoder = unsafe BinaryDecoder(
                                     forReadingFrom: baseAddress,
                                     count: bytes.count,
                                     parent: decoder
@@ -190,17 +165,18 @@ internal struct TextFormatEncodingVisitor: Visitor {
                     encoder.putBytesValue(value: bytes)
                     encoder.endRegularField()
                 }
-            case .startGroup:
+
+            case .sgroup:
                 encoder.emitFieldNumber(number: tag.fieldNumber)
                 encoder.startMessageField()
                 groupFieldNumberStack.append(tag.fieldNumber)
-            case .endGroup:
+
+            case .egroup:
                 let groupFieldNumber = groupFieldNumberStack.popLast()
-                // Unknown data is scanned and verified by the
-                // binary parser, so this can never fail.
                 assert(tag.fieldNumber == groupFieldNumber)
                 encoder.endMessageField()
-            case .fixed32:
+
+            case .i32:
                 encoder.emitFieldNumber(number: tag.fieldNumber)
                 var value: UInt32 = 0
                 encoder.startRegularField()
@@ -210,14 +186,8 @@ internal struct TextFormatEncodingVisitor: Visitor {
             }
         }
 
-        // Unknown data is scanned and verified by the binary parser, so this can
-        // never fail.
         assert(groupFieldNumberStack.isEmpty)
     }
-
-    // Visitor.swift defines default versions for other singular field types
-    // that simply widen and dispatch to one of the following.  Since Text format
-    // does not distinguish e.g., Fixed64 vs. UInt64, this is sufficient.
 
     mutating func visitSingularFloatField(value: Float, fieldNumber: Int) throws {
         emitFieldName(lookingUp: fieldNumber)
@@ -281,15 +251,12 @@ internal struct TextFormatEncodingVisitor: Visitor {
     ) throws {
         emitFieldName(lookingUp: fieldNumber)
 
-        // Cache old visitor configuration
         let oldNameMap = self.nameMap
         let oldNameResolver = self.nameResolver
         let oldExtensions = self.extensions
-        // Update configuration for new message
         self.nameMap = (M.self as? any _ProtoNameProviding.Type)?._protobuf_nameMap
         self.nameResolver = [:]
         self.extensions = (value as? (any ExtensibleMessage))?._protobuf_extensionFieldValues
-        // Encode submessage
         encoder.startMessageField()
         recursionBudget -= 1
         if let any = value as? Google_Protobuf_Any {
@@ -299,24 +266,18 @@ internal struct TextFormatEncodingVisitor: Visitor {
         }
         recursionBudget += 1
         encoder.endMessageField()
-        // Restore configuration before returning
         self.extensions = oldExtensions
         self.nameResolver = oldNameResolver
         self.nameMap = oldNameMap
     }
 
-    // Emit the full "verbose" form of an Any.  This writes the typeURL
-    // as a field name in `[...]` followed by the fields of the
-    // contained message.
     internal mutating func visitAnyVerbose(value: any Message, typeURL: String) {
         encoder.emitExtensionFieldName(name: typeURL)
         encoder.startMessageField()
 
-        // Cache old visitor configuration
         let oldNameMap = self.nameMap
         let oldNameResolver = self.nameResolver
         let oldExtensions = self.extensions
-        // Update configuration for new message
         self.nameMap = (type(of: value) as? any _ProtoNameProviding.Type)?._protobuf_nameMap
         self.nameResolver = [:]
         self.extensions = (value as? (any ExtensibleMessage))?._protobuf_extensionFieldValues
@@ -329,7 +290,6 @@ internal struct TextFormatEncodingVisitor: Visitor {
         }
         recursionBudget += 1
 
-        // Restore configuration before returning
         self.extensions = oldExtensions
         self.nameResolver = oldNameResolver
         self.nameMap = oldNameMap
@@ -337,18 +297,12 @@ internal struct TextFormatEncodingVisitor: Visitor {
         encoder.endMessageField()
     }
 
-    // Write a single special field called "#json".  This
-    // is used for Any objects with undecoded JSON contents.
     internal mutating func visitAnyJSONBytesField(value: Data) {
         encoder.indent()
         encoder.append(staticText: "#json: ")
         encoder.putBytesValue(value: value)
         encoder.append(staticText: "\n")
     }
-
-    // The default implementations in Visitor.swift provide the correct
-    // results, but we get significantly better performance by only doing
-    // the name lookup once for the array, rather than once for each element:
 
     mutating func visitRepeatedFloatField(value: [Float], fieldNumber: Int) throws {
         assert(!value.isEmpty)
@@ -479,26 +433,19 @@ internal struct TextFormatEncodingVisitor: Visitor {
         }
     }
 
-    // Messages and groups
     mutating func visitRepeatedMessageField<M: Message>(
         value: [M],
         fieldNumber: Int
     ) throws {
         assert(!value.isEmpty)
-        // Look up field name against outer message encoding state
         let fieldName = formatFieldName(lookingUp: fieldNumber)
-        // Cache old visitor state
         let oldNameMap = self.nameMap
         let oldNameResolver = self.nameResolver
         let oldExtensions = self.extensions
-        // Update encoding state for new message type
         self.nameMap = (M.self as? any _ProtoNameProviding.Type)?._protobuf_nameMap
         self.nameResolver = [:]
         self.extensions = nil
-        // Extensions belong to each element, not to the array, so they
-        // have to be picked up per message.
         let isExtensible = M.self is any ExtensibleMessage.Type
-        // Iterate and encode each message
         for v in value {
             if isExtensible {
                 self.extensions = (v as? (any ExtensibleMessage))?._protobuf_extensionFieldValues
@@ -514,24 +461,10 @@ internal struct TextFormatEncodingVisitor: Visitor {
             recursionBudget += 1
             encoder.endMessageField()
         }
-        // Restore state
         self.extensions = oldExtensions
         self.nameResolver = oldNameResolver
         self.nameMap = oldNameMap
     }
-
-    // Google's C++ implementation of Text format supports two formats
-    // for repeated numeric fields: "short" format writes the list as a
-    // single field with values enclosed in `[...]`, "long" format
-    // writes a separate field name/value for each item.  They provide
-    // an option for callers to select which output version they prefer.
-
-    // Since this distinction mirrors the difference in Protobuf Binary
-    // between "packed" and "non-packed", I've chosen to use the short
-    // format for packed fields and the long version for repeated
-    // fields.  This provides a clear visual distinction between these
-    // fields (including proto3's default use of packed) without
-    // introducing the baggage of a separate option.
 
     private mutating func iterateAndEncode<T>(
         packedValue: [T],
@@ -634,15 +567,12 @@ internal struct TextFormatEncodingVisitor: Visitor {
         }
     }
 
-    /// Helper to encapsulate the common structure of iterating over a map
-    /// and encoding the keys and values.
     private mutating func iterateAndEncode<K, V>(
         map: [K: V],
         fieldNumber: Int,
         isOrderedBefore: (K, K) -> Bool,
         encode: (inout TextFormatEncodingVisitor, K, V) throws -> Void
     ) throws {
-        // Cache old visitor configuration
         let oldNameMap = self.nameMap
         let oldNameResolver = self.nameResolver
         let oldExtensions = self.extensions
@@ -653,14 +583,12 @@ internal struct TextFormatEncodingVisitor: Visitor {
                 encoder.startMessageField()
                 recursionBudget -= 1
 
-                // Update visitor configuration for map
                 self.nameMap = nil
                 self.nameResolver = mapNameResolver
                 self.extensions = nil
 
                 try encode(&self, k, v)
 
-                // Restore configuration before resuming containing message
                 self.extensions = oldExtensions
                 self.nameResolver = oldNameResolver
                 self.nameMap = oldNameMap
@@ -674,14 +602,12 @@ internal struct TextFormatEncodingVisitor: Visitor {
                 encoder.startMessageField()
                 recursionBudget -= 1
 
-                // Update visitor configuration for map
                 self.nameMap = nil
                 self.nameResolver = mapNameResolver
                 self.extensions = nil
 
                 try encode(&self, k, v)
 
-                // Restore configuration before resuming containing message
                 self.extensions = oldExtensions
                 self.nameResolver = oldNameResolver
                 self.nameMap = oldNameMap
@@ -698,7 +624,7 @@ internal struct TextFormatEncodingVisitor: Visitor {
         fieldNumber: Int
     ) throws {
         try iterateAndEncode(map: value, fieldNumber: fieldNumber, isOrderedBefore: KeyType._lessThan) {
-            (visitor: inout TextFormatEncodingVisitor, key, value) throws -> Void in
+            (visitor: inout TextFormatEncodingVisitor, key, value) throws in
             try KeyType.visitSingular(value: key, fieldNumber: 1, with: &visitor)
             try ValueType.visitSingular(value: value, fieldNumber: 2, with: &visitor)
         }
@@ -710,7 +636,7 @@ internal struct TextFormatEncodingVisitor: Visitor {
         fieldNumber: Int
     ) throws where ValueType.RawValue == Int {
         try iterateAndEncode(map: value, fieldNumber: fieldNumber, isOrderedBefore: KeyType._lessThan) {
-            (visitor: inout TextFormatEncodingVisitor, key, value) throws -> Void in
+            (visitor: inout TextFormatEncodingVisitor, key, value) throws in
             try KeyType.visitSingular(value: key, fieldNumber: 1, with: &visitor)
             try visitor.visitSingularEnumField(value: value, fieldNumber: 2)
         }
@@ -722,7 +648,7 @@ internal struct TextFormatEncodingVisitor: Visitor {
         fieldNumber: Int
     ) throws {
         try iterateAndEncode(map: value, fieldNumber: fieldNumber, isOrderedBefore: KeyType._lessThan) {
-            (visitor: inout TextFormatEncodingVisitor, key, value) throws -> Void in
+            (visitor: inout TextFormatEncodingVisitor, key, value) throws in
             try KeyType.visitSingular(value: key, fieldNumber: 1, with: &visitor)
             try visitor.visitSingularMessageField(value: value, fieldNumber: 2)
         }

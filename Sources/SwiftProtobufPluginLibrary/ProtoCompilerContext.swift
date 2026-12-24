@@ -13,12 +13,10 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 
-/// Abstact interface to get information about the protocol buffer compiler
-/// being used for generation.
 public protocol ProtoCompilerContext {
-    /// The version of the protocol buffer compiler (if it was provided in the
-    /// generation request).
     var version: Google_Protobuf_Compiler_Version? { get }
 }

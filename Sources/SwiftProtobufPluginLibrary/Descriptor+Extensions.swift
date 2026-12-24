@@ -8,19 +8,20 @@
 //
 // -----------------------------------------------------------------------------
 
-import Foundation
-import SwiftProtobuf
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+public import Foundation
+public import SwiftProtobuf
 
 extension FileDescriptor: ProvidesSourceCodeLocation {
     public var sourceCodeInfoLocation: Google_Protobuf_SourceCodeInfo.Location? {
-        // google/protobuf's descriptor.cc says it should be an empty path.
         sourceCodeInfoLocation(path: IndexPath())
     }
 }
 
 extension Descriptor: ProvidesLocationPath, ProvidesSourceCodeLocation, TypeOrFileProvidesDeprecationComment {
     public func getLocationPath(path: inout IndexPath) {
-        if let containingType = containingType {
+        if let containingType {
             containingType.getLocationPath(path: &path)
             path.append(Google_Protobuf_DescriptorProto.FieldNumbers.nestedType)
         } else {
@@ -43,7 +44,7 @@ extension Descriptor.ExtensionRange: ProvidesLocationPath, ProvidesSourceCodeLoc
 
 extension EnumDescriptor: ProvidesLocationPath, ProvidesSourceCodeLocation, TypeOrFileProvidesDeprecationComment {
     public func getLocationPath(path: inout IndexPath) {
-        if let containingType = containingType {
+        if let containingType {
             containingType.getLocationPath(path: &path)
             path.append(Google_Protobuf_DescriptorProto.FieldNumbers.enumType)
         } else {
@@ -78,7 +79,7 @@ extension OneofDescriptor: ProvidesLocationPath, ProvidesSourceCodeLocation {
 extension FieldDescriptor: ProvidesLocationPath, ProvidesSourceCodeLocation, ProvidesDeprecationComment {
     public func getLocationPath(path: inout IndexPath) {
         if isExtension {
-            if let extensionScope = extensionScope {
+            if let extensionScope {
                 extensionScope.getLocationPath(path: &path)
                 path.append(Google_Protobuf_DescriptorProto.FieldNumbers.extension)
             } else {
@@ -92,8 +93,6 @@ extension FieldDescriptor: ProvidesLocationPath, ProvidesSourceCodeLocation, Pro
     }
 
     public func deprecationComment(commentPrefix: String) -> String {
-        // FieldDesciptor can be an extension field or a normal field, so it needs
-        // a custom imply to only look at the file for extentsion fields.
         if options.deprecated {
             return
                 "\(commentPrefix) NOTE: This \(isExtension ? "extension field" : "field") was marked as deprecated in the .proto file.\n"
@@ -105,62 +104,38 @@ extension FieldDescriptor: ProvidesLocationPath, ProvidesSourceCodeLocation, Pro
         return String()
     }
 
-    /// Returns true if the type can be used for a Packed field.
     static func isPackable(type: Google_Protobuf_FieldDescriptorProto.TypeEnum) -> Bool {
-        // This logic comes from the C++ FieldDescriptor::IsTypePackable() impl.
         switch type {
         case .string, .group, .message, .bytes:
             return false
+
         default:
             return true
         }
     }
 
-    /// Helper to return the name to as the "base" for naming of generated fields.
-    ///
-    /// Groups use the underlying message's name. The way groups are declared in
-    /// proto files, the filed names is derived by lowercasing the Group's name,
-    /// so there are no underscores, etc. to rebuild a camel case name from.
     var namingBase: String { isGroupLike ? messageType!.name : name }
 
-    /// TODO: Remove this when it is safe to make breaking changes.
     @available(*, deprecated, message: "Please open a GitHub issue if you think functionality is missing.")
     public var internal_isGroupLike: Bool { isGroupLike }
 
-    /// Helper to see if this is "group-like". Edition 2024 will likely provide
-    /// a new feature to better deal with this. See upsteam protobuf for more
-    /// details on the problem.
-    ///
-    /// This models upstream internal::cpp::IsGroupLike().
     package var isGroupLike: Bool {
         guard type == .group else {
             return false
         }
-        // `messageType` can't realy be nil once we know it's a group.
         let messageType = messageType!
 
-        // The original proto2 syntax concept of a group always has a field name
-        // that is the exact lowercasing of the message name.
         guard name == messageType.name.lowercased() else {
             return false
         }
 
-        // The message defined by a group is at the same scope as the field. So...
-        if isExtension {
-            if extensionScope == nil {
-                // Top level extension, so the message made by the group has to be the
-                // same file and also a type level type.
-                return messageType.file === file && messageType.containingType == nil
-            } else {
-                // Extension field was scoped to a message, so the group will be also
-                // nested under that same message.
-                return messageType.containingType === extensionScope
-            }
-        } else {
-            // A regular message field, the message made by the group has to be
-            // nested under this same message.
+        guard isExtension else {
             return messageType.containingType === containingType
         }
+        guard extensionScope == nil else {
+            return messageType.containingType === extensionScope
+        }
+        return messageType.file === file && messageType.containingType == nil
     }
 }
 

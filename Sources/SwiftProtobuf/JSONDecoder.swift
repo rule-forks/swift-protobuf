@@ -7,15 +7,17 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// JSON format decoding engine.
 ///
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
 internal struct JSONDecoder: Decoder {
@@ -24,21 +26,7 @@ internal struct JSONDecoder: Decoder {
     private var fieldCount = 0
     private var isMapKey = false
     private var fieldNameMap: _NameMap?
-    // Field numbers already seen in this JSON object. The reference parser
-    // rejects a field that appears more than once in the same object
-    // (json/internal/parser.cc ParseField, RecordAsSeen), including the
-    // same field spelled with its JSON name and its proto name. A 'null'
-    // value counts as an occurrence too, since the field decoders reset the
-    // field on 'null'.
     private var seenFieldNumbers = Set<Int>()
-
-    internal var options: JSONDecodingOptions {
-        scanner.options
-    }
-
-    mutating func handleConflictingOneOf() throws {
-        throw JSONDecodingError.conflictingOneOf
-    }
 
     internal init(
         source: UnsafeRawBufferPointer,
@@ -46,7 +34,7 @@ internal struct JSONDecoder: Decoder {
         messageType: any Message.Type,
         extensions: (any ExtensionMap)?
     ) {
-        let scanner = JSONScanner(
+        let scanner = unsafe JSONScanner(
             source: source,
             options: options,
             extensions: extensions
@@ -57,6 +45,17 @@ internal struct JSONDecoder: Decoder {
     private init(scanner: JSONScanner, messageType: any Message.Type) {
         self.scanner = scanner
         self.messageType = messageType
+    }
+}
+
+extension JSONDecoder {
+
+    internal var options: JSONDecodingOptions {
+        scanner.options
+    }
+
+    mutating func handleConflictingOneOf() throws {
+        throw JSONDecodingError.conflictingOneOf
     }
 
     mutating func nextFieldNumber() throws -> Int? {
@@ -70,7 +69,7 @@ internal struct JSONDecoder: Decoder {
             names: fieldNameMap!,
             messageType: messageType
         )
-        if let fieldNumber = fieldNumber {
+        if let fieldNumber {
             fieldCount += 1
             try recordFieldSeen(fieldNumber)
             return fieldNumber
@@ -502,7 +501,6 @@ internal struct JSONDecoder: Decoder {
             value = nil
             return
         }
-        // Only change the value if a value was read.
         if let e: E = try scanner.nextEnumValue() {
             value = e
         }
@@ -536,12 +534,13 @@ internal struct JSONDecoder: Decoder {
         let maybeCustomDecodable = E.self as? any _CustomJSONCodable.Type
         while true {
             if scanner.skipOptionalNull() {
-                if let customDecodable = maybeCustomDecodable {
-                    let e = try customDecodable.decodedFromJSONNull() as! E
-                    value.append(e)
-                } else {
+                guard let customDecodable = maybeCustomDecodable else {
                     throw JSONDecodingError.illegalNull
                 }
+                guard let e = try customDecodable.decodedFromJSONNull() as? E else {
+                    preconditionFailure("the null form of an enum is a value of that enum")
+                }
+                value.append(e)
             } else {
                 if let e: E = try scanner.nextEnumValue() {
                     value.append(e)
@@ -579,7 +578,6 @@ internal struct JSONDecoder: Decoder {
                     try (M.self as! any _CustomJSONCodable.Type).decodedFromJSONNull() as? M
                 return
             }
-            // All other message field types treat 'null' as an unset
             value = nil
             return
         }
@@ -652,8 +650,6 @@ internal struct JSONDecoder: Decoder {
         }
         var keysSeen = Set<KeyType.BaseType>()
         while true {
-            // Next character must be double quote, because
-            // map keys must always be quoted strings.
             let c = try scanner.peekOneCharacter()
             if c != "\"" {
                 throw JSONDecodingError.unquotedMapKey
@@ -665,14 +661,13 @@ internal struct JSONDecoder: Decoder {
             try scanner.skipRequiredColon()
             var valueField: ValueType.BaseType?
             try ValueType.decodeSingular(value: &valueField, from: &self)
-            if let keyField = keyField, let valueField = valueField {
-                if !keysSeen.insert(keyField).inserted {
-                    throw JSONDecodingError.malformedMap
-                }
-                value[keyField] = valueField
-            } else {
+            guard let keyField, let valueField else {
                 throw JSONDecodingError.malformedMap
             }
+            if !keysSeen.insert(keyField).inserted {
+                throw JSONDecodingError.malformedMap
+            }
+            value[keyField] = valueField
             if scanner.skipOptionalObjectEnd() {
                 return
             }
@@ -693,8 +688,6 @@ internal struct JSONDecoder: Decoder {
         }
         var keysSeen = Set<KeyType.BaseType>()
         while true {
-            // Next character must be double quote, because
-            // map keys must always be quoted strings.
             let c = try scanner.peekOneCharacter()
             if c != "\"" {
                 throw JSONDecodingError.unquotedMapKey
@@ -711,9 +704,6 @@ internal struct JSONDecoder: Decoder {
             isMapKey = false
             try scanner.skipRequiredColon()
             if scanner.skipOptionalNull() {
-                // Only `google.protobuf.NullValue` has a `null` representation; for
-                // any other enum `null` is not a value, matching repeated enums
-                // (see ``decodeRepeatedEnumField(value:)``).
                 guard let customDecodable = ValueType.self as? any _CustomJSONCodable.Type,
                     let e = try customDecodable.decodedFromJSONNull() as? ValueType
                 else {
@@ -723,9 +713,6 @@ internal struct JSONDecoder: Decoder {
             } else if let valueField: ValueType = try scanner.nextEnumValue() {
                 value[keyField] = valueField
             } else {
-                // Nothing: the only way ``JSONScanner/nextEnumValue()`` returns
-                // nil is when `ignoreUnknownFields` is enabled, which also
-                // means to ignore unknown enum values.
             }
             if scanner.skipOptionalObjectEnd() {
                 return
@@ -747,8 +734,6 @@ internal struct JSONDecoder: Decoder {
         }
         var keysSeen = Set<KeyType.BaseType>()
         while true {
-            // Next character must be double quote, because
-            // map keys must always be quoted strings.
             let c = try scanner.peekOneCharacter()
             if c != "\"" {
                 throw JSONDecodingError.unquotedMapKey
@@ -760,14 +745,13 @@ internal struct JSONDecoder: Decoder {
             try scanner.skipRequiredColon()
             var valueField: ValueType?
             try decodeSingularMessageField(value: &valueField)
-            if let keyField = keyField, let valueField = valueField {
-                if !keysSeen.insert(keyField).inserted {
-                    throw JSONDecodingError.malformedMap
-                }
-                value[keyField] = valueField
-            } else {
+            guard let keyField, let valueField else {
                 throw JSONDecodingError.malformedMap
             }
+            if !keysSeen.insert(keyField).inserted {
+                throw JSONDecodingError.malformedMap
+            }
+            value[keyField] = valueField
             if scanner.skipOptionalObjectEnd() {
                 return
             }
@@ -780,7 +764,6 @@ internal struct JSONDecoder: Decoder {
         messageType: any Message.Type,
         fieldNumber: Int
     ) throws {
-        // Force-unwrap: we can only get here if the extension exists.
         let ext = scanner.extensions[messageType, fieldNumber]!
 
         try values.modify(index: fieldNumber) { fieldValue in

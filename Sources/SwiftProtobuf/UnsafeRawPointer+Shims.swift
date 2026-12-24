@@ -7,32 +7,28 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Shims for UnsafeRawPointer and friends.
 ///
 // -----------------------------------------------------------------------------
 
 extension UnsafeRawPointer {
-    /// A shim subscript for UnsafeRawPointer aiming to maintain code consistency.
-    ///
-    /// We can remove this shim when we rewrite the code to use buffer pointers.
     internal subscript(_ offset: Int) -> UInt8 {
         get {
-            self.load(fromByteOffset: offset, as: UInt8.self)
+            unsafe self.load(fromByteOffset: offset, as: UInt8.self)
         }
     }
 }
 
 extension UnsafeMutableRawPointer {
-    /// A shim subscript for UnsafeMutableRawPointer aiming to maintain code consistency.
-    ///
-    /// We can remove this shim when we rewrite the code to use buffer pointers.
     internal subscript(_ offset: Int) -> UInt8 {
         get {
-            self.load(fromByteOffset: offset, as: UInt8.self)
+            unsafe self.load(fromByteOffset: offset, as: UInt8.self)
         }
         set {
-            self.storeBytes(of: newValue, toByteOffset: offset, as: UInt8.self)
+            unsafe self.storeBytes(of: newValue, toByteOffset: offset, as: UInt8.self)
         }
     }
 }

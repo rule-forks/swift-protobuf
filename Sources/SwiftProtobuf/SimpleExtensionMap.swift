@@ -12,11 +12,10 @@
 ///
 // -----------------------------------------------------------------------------
 
-// Note: The generated code only relies on ExpressibleByArrayLiteral
-public struct SimpleExtensionMap: ExtensionMap, ExpressibleByArrayLiteral {
-    public typealias Element = AnyMessageExtension
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 
-    // Since type objects aren't Hashable, we can't do much better than this...
+public struct SimpleExtensionMap: ExtensionMap, ExpressibleByArrayLiteral {
+
     package var fields = [Int: [any AnyMessageExtension]]()
 
     public init() {}
@@ -30,6 +29,28 @@ public struct SimpleExtensionMap: ExtensionMap, ExpressibleByArrayLiteral {
             formUnion(other)
         }
     }
+
+}
+
+extension SimpleExtensionMap: CustomDebugStringConvertible {
+    public var debugDescription: String {
+        #if DEBUG
+            var names = [String]()
+            for (_, list) in fields {
+                for e in list {
+                    names.append("\(e.fieldName):(\(e.fieldNumber))")
+                }
+            }
+            let d = names.joined(separator: ",")
+            return "SimpleExtensionMap(\(d))"
+        #else
+            return String(reflecting: type(of: self))
+        #endif
+    }
+}
+
+extension SimpleExtensionMap {
+    public typealias Element = AnyMessageExtension
 
     public subscript(messageType: any Message.Type, fieldNumber: Int) -> (any AnyMessageExtension)? {
         get {
@@ -45,7 +66,6 @@ public struct SimpleExtensionMap: ExtensionMap, ExpressibleByArrayLiteral {
     }
 
     public func fieldNumberForProto(messageType: any Message.Type, protoFieldName: String) -> Int? {
-        // TODO: Make this faster...
         for (_, list) in fields {
             for e in list {
                 if e.fieldName == protoFieldName && e.messageType == messageType {
@@ -95,23 +115,5 @@ public struct SimpleExtensionMap: ExtensionMap, ExpressibleByArrayLiteral {
         var out = self
         out.formUnion(other)
         return out
-    }
-
-}
-
-extension SimpleExtensionMap: CustomDebugStringConvertible {
-    public var debugDescription: String {
-        #if DEBUG
-        var names = [String]()
-        for (_, list) in fields {
-            for e in list {
-                names.append("\(e.fieldName):(\(e.fieldNumber))")
-            }
-        }
-        let d = names.joined(separator: ",")
-        return "SimpleExtensionMap(\(d))"
-        #else
-        return String(reflecting: type(of: self))
-        #endif
     }
 }

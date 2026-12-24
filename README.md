@@ -1,295 +1,59 @@
-<img src="https://swift.org/assets/images/swift.svg" alt="Swift logo" height="70" >
+# apple-swift-protobuf
 
-# Swift Protobuf
+Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
-**Welcome to Swift Protobuf!**
+A fork of `apple/swift-protobuf`. Not affiliated with `apple`.
 
-[Apple's Swift programming language](https://swift.org/) is a perfect
-complement to [Google's Protocol Buffer](https://protobuf.dev/)
-("protobuf") serialization technology.
-They both emphasize high performance and programmer safety.
+The API of Apple's [swift-protobuf](https://github.com/apple/swift-protobuf) 1.44.0, over rule.codes' [google-protocol-buffers](https://github.com/rule-codes/google-protocol-buffers) and [ietf-rfc-4648](https://github.com/rule-codes/ietf-rfc-4648).
 
-This project provides both the command-line program that adds Swift
-code generation to Google's `protoc` and the runtime library that is
-necessary for using the generated code.
-After using the protoc plugin to generate Swift code from your .proto
-files, you will need to add this library to your project.
+Code that is written against Apple's library, and code that `protoc-gen-swift` 1.44.0 generated, builds against this one when its manifest changes the lines below. The modules are still `SwiftProtobuf` and `SwiftProtobufPluginLibrary`, and Apple's own tests pass against it, unchanged.
 
-[![Build and Test](https://github.com/apple/swift-protobuf/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/apple/swift-protobuf/actions/workflows/build.yml)
-[![Check Upstream Protos](https://github.com/apple/swift-protobuf/actions/workflows/check_upstream_protos.yml/badge.svg?branch=main)](https://github.com/apple/swift-protobuf/actions/workflows/check_upstream_protos.yml)
-[![Run Protobuf Head Conformance Tests](https://github.com/apple/swift-protobuf/actions/workflows/head_conformance.yml/badge.svg?branch=main)](https://github.com/apple/swift-protobuf/actions/workflows/head_conformance.yml)
-
-# Features of SwiftProtobuf
-
-SwiftProtobuf offers many advantages over alternative serialization
-systems:
-
-* Safety: The protobuf code-generation system avoids the
-  errors that are common with hand-built serialization code.
-* Correctness: SwiftProtobuf passes both its own extensive
-  test suite and Google's full conformance test for protobuf
-  correctness.
-* Schema-driven: Defining your data structures in a separate
-  `.proto` schema file clearly documents your communications
-  conventions.
-* Idiomatic: SwiftProtobuf takes full advantage of the Swift language.
-  In particular, all generated types provide full Swift copy-on-write
-  value semantics.
-* Efficient binary serialization: The `.serializedBytes()`
-  method returns a bag of bytes with a compact binary form of your data.
-  You can deserialize the data using the `init(contiguousBytes:)`
-  initializer.
-* Standard JSON serialization: The `.jsonUTF8Bytes()` method returns a JSON
-  form of your data that can be parsed with the `init(jsonUTF8Bytes:)`
-  initializer.
-* Hashable, Equatable: The generated struct can be put into a
-  `Set<>` or `Dictionary<>`.
-* Performant: The binary and JSON serializers have been
-  extensively optimized.
-* Extensible: You can add your own Swift extensions to any
-  of the generated types.
-
-Best of all, you can take the same `.proto` file and generate
-Java, C++, Python, or Objective-C for use on other platforms. The
-generated code for those languages will use the exact same
-serialization and deserialization conventions as SwiftProtobuf, making
-it easy to exchange serialized data in binary or JSON forms, with no
-additional effort on your part.
-
-# Documentation
-
-More information is available in the associated documentation:
-
- * [Google's protobuf documentation](https://protobuf.dev/)
-   provides general information about protocol buffers, the protoc compiler,
-   and how to use protocol buffers with C++, Java, and other languages.
- * [PLUGIN.md](Documentation/PLUGIN.md) documents the `protoc-gen-swift`
-   plugin that adds Swift support to the `protoc` program
- * [API.md](Documentation/API.md) documents how to use the generated code.
-   This is recommended reading for anyone using SwiftProtobuf in their
-   project.
- * [INTERNALS.md](Documentation/INTERNALS.md) documents the internal structure
-   of the generated code and the library.  This
-   should only be needed by folks interested in working on SwiftProtobuf
-   itself.
- * [STYLE_GUIDELINES.md](Documentation/STYLE_GUIDELINES.md) documents the style
-   guidelines we have adopted in our codebase if you are interested in
-   contributing
-
-# Getting Started
-
-If you've worked with Protocol Buffers before, adding Swift support is very
-simple: you just need to build the `protoc-gen-swift` program and copy it into
-your PATH.
-The `protoc` program will find and use it automatically, allowing you
-to build Swift sources for your proto files.
-You will also, of course, need to add the SwiftProtobuf runtime library to
-your project as explained below.
-
-## System Requirements
-
-To use Swift with Protocol buffers, you'll need:
-
-* A Swift 6.2 or later compiler (or, if building with Xcode, Xcode 26 or later
-  as required by the App Store). The Swift protobuf project is being developed
-  and tested against the latest release version of Swift available from
-  [Swift.org](https://swift.org)
-
-* Google's protoc compiler.  The Swift protoc plugin is being actively developed
-  and tested against the latest protobuf sources. The SwiftProtobuf tests need a
-  version of protoc which supports the `swift_prefix` option (introduced in
-  protoc 3.2.0). It may work with earlier versions of protoc. You can get recent
-  versions from
-  [Google's github repository](https://github.com/protocolbuffers/protobuf).
-
-## Building and Installing the Code Generator Plugin
-
-To translate `.proto` files into Swift, you will need both Google's
-protoc compiler and the SwiftProtobuf code generator plugin.
-
-Building the plugin should be simple on any supported Swift platform:
-
-```bash
-git clone https://github.com/apple/swift-protobuf.git
-cd swift-protobuf
-```
-
-Pick what released version of SwiftProtobuf you are going to use.  You can get
-a list of tags with:
-
-```bash
-git tag -l
-```
-
-Once you pick the version you will use, set your local state to match, and
-build the protoc plugin:
-
-```bash
-git checkout tags/[tag_name]
-swift build -c release
-```
-
-This will create a binary called `protoc-gen-swift` in the `.build/release`
-directory.
-
-To install, just copy this one executable into a directory that is
-part of your `PATH` environment variable.
-
-NOTE: The Swift runtime support is now included with macOS. If you are
-using old Xcode versions or are on older system versions, you might need
-to use also use `--static-swift-stdlib` with `swift build`.
-
-### Alternatively install via Homebrew
-
-If you prefer using [Homebrew](https://brew.sh):
-
-```bash
-brew install swift-protobuf
-```
-
-This will install `protoc` compiler and Swift code generator plugin.
-
-## Converting .proto files into Swift
-
-To generate Swift output for your .proto files, you run the `protoc` command as
-usual, using the `--swift_out=<directory>` option:
-
-```bash
-protoc --swift_out=. my.proto
-```
-
-The `protoc` program will automatically look for `protoc-gen-swift` in your
-`PATH` and use it.
-
-Each `.proto` input file will get translated to a corresponding `.pb.swift`
-file in the output directory.
-
-More information about building and using `protoc-gen-swift` can be found
-in the [detailed Plugin documentation](Documentation/PLUGIN.md).
-
-## Adding the SwiftProtobuf library to your project...
-
-To use the generated code, you need to include the `SwiftProtobuf` library
-module in your project.  How you do this will vary depending on how
-you're building your project.  Note that in all cases, we strongly recommend
-that you use the version of the SwiftProtobuf library that corresponds to
-the version of `protoc-gen-swift` you used to generate the code.
-
-### ...using `swift build`
-
-After copying the `.pb.swift` files into your project, you will need to add the
-[SwiftProtobuf library](https://github.com/apple/swift-protobuf) to your
-project to support the generated code.
-If you are using the Swift Package Manager, add a dependency to your
-`Package.swift` file and import the `SwiftProtobuf` library into the desired
-targets.  Adjust the `"1.27.0"` here to match the `[tag_name]` you used to build
-the plugin above:
+| Apple's name | What gives it here |
+|---|---|
+| Wire types, the check of a tag, ZigZag, the size of a varint | `WireType`, `Tag` and `Varint` of google-protocol-buffers |
+| The JSON text of `Google_Protobuf_Timestamp` and `Google_Protobuf_Duration`, and their ranges | `Timestamp` and `Duration` of google-protocol-buffers. The errors are Apple's |
+| The JSON name of a field, in the library and in the generator | `Schema.Field.jsonName(for:)` of google-protocol-buffers |
+| `bytes` in JSON | Base64 and Base64URL of ietf-rfc-4648. Spaces between the digits, an escaped slash and the refusal of mixed alphabets are Apple's |
+| `Message`, `Visitor`, `Decoder`, `ExtensionMap`, `_NameMap` and the types that generated code uses | Apple's code. Its messages are Swift types made by a generator, those of google-protocol-buffers are values read by a schema, and generated code compiles only against Apple's protocols |
+| The readers and writers of the binary, JSON and text formats | Apple's code over the parts named above. They call a message's generated methods and read in place from the caller's memory |
+| The well-known types and the descriptor messages | Apple's generated code |
+| `SwiftProtobufPluginLibrary`, `protoc-gen-swift`, `SwiftProtobufPlugin` | Apple's code. The generator is a tool and has no fork of its own; it stays here because a manifest that takes the plugin or the plugin library takes them from this package |
+| `protoc` | Google's C++ sources, as Apple's package holds them |
 
 ```swift
-dependencies: [
-    .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.27.0"),
-],
-targets: [
-    .target(
-      name: "MyTarget",
-      dependencies: [.product(name: "SwiftProtobuf", package: "swift-protobuf")]
-    ),
-]
+// Apple's package
+.package(url: "https://github.com/apple/swift-protobuf", from: "1.44.0")
+.product(name: "SwiftProtobuf", package: "swift-protobuf")
+.plugin(name: "SwiftProtobufPlugin", package: "swift-protobuf")
+
+// This fork
+.package(url: "https://github.com/rule-forks/apple-swift-protobuf", branch: "main")
+.product(name: "SwiftProtobuf", package: "apple-swift-protobuf")
+.plugin(name: "SwiftProtobufPlugin", package: "apple-swift-protobuf")
 ```
 
-### ...using Xcode
+On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
 
-If you are using Xcode, then you should:
-
-* Add the `.pb.swift` source files generated from your protos directly to your
-  project
-* Add this SwiftPM package as dependency of your xcode project:
-  [Apple Docs](https://developer.apple.com/documentation/swift_packages/adding_package_dependencies_to_your_app)
-
-# Quick Start
-
-Once you have installed the code generator, used it to
-generate Swift code from your `.proto` file, and
-added the SwiftProtobuf library to your project, you can
-just use the generated types as you would any other Swift
-struct.
-
-For example, you might start with the following very simple
-proto file:
-```protobuf
-syntax = "proto3";
-
-message BookInfo {
-   int64 id = 1;
-   string title = 2;
-   string author = 3;
-}
-```
-
-Then generate Swift code using:
-```bash
-protoc --swift_out=. DataModel.proto
-```
-
-The generated code will expose a Swift property for
-each of the proto fields as well as a selection
-of serialization and deserialization capabilities:
 ```swift
-// Create a BookInfo object and populate it:
-var info = BookInfo()
-info.id = 1734
-info.title = "Really Interesting Book"
-info.author = "Jane Smith"
-
-// As above, but generating a read-only value:
-let info2 = BookInfo.with {
-    $0.id = 1735
-    $0.title = "Even More Interesting"
-    $0.author = "Jane Q. Smith"
-  }
-
-// Serialize to binary protobuf format: you can choose to serialize into
-// any type conforming to `SwiftProtobufContiguousBytes`. For example:
-// Resolve the `SwiftProtobufContiguousBytes` return value to `Data`
-let binaryData: Data = try info.serializedBytes()
-// Resolve the `SwiftProtobufContiguousBytes` return value to `[UInt8]`
-let binaryDataAsBytes: [UInt8] = try info.serializedBytes()
-
-// Note that while the `serializedBytes()` spelling is generally preferred,
-// you may also use `serializedData()` to get the bytes as an instance of
-// `Data` where required.
-// This means that the following two statements are equivalent:
-// let binaryData: Data = try info.serializedBytes()
-// let binaryData: Data = try info.serializedData()
-
-// Deserialize a received Data object from `binaryData`
-let decodedInfo = try BookInfo(serializedData: binaryData)
-
-// Deserialize a received [UInt8] object from `binaryDataAsBytes`
-let decodedInfo = try BookInfo(serializedBytes: binaryDataAsBytes)
-
-// Serialize to JSON format as a Data object, or as any other type conforming to
-// SwiftProtobufContiguousBytes. For example:
-let jsonData: Data = try info.jsonUTF8Data()
-let jsonBytes: [UInt8] = try info.jsonUTF8Bytes()
-
-// Deserialize from JSON format from `jsonBytes`
-let receivedFromJSON = try BookInfo(jsonUTF8Bytes: jsonBytes)
+platforms: [.macOS("27.0"), .iOS("27.0")]
 ```
 
-You can find more information in the detailed
-[API Documentation](Documentation/API.md).
+SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/apple/swift-protobuf`, the root package also sets a mirror, and SwiftPM fetches this fork in its place:
 
-## Report any issues
+```sh
+swift package config set-mirror --original https://github.com/apple/swift-protobuf --mirror https://github.com/rule-forks/apple-swift-protobuf
+```
 
-If you run into problems, please send us a detailed report.
-At a minimum, please include:
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
-* The specific operating system and version (for example, "macOS 10.12.1" or
-  "Ubuntu 16.10")
-* The version of Swift you have installed (from `swift --version`)
-* The version of the protoc compiler you are working with from
-  `protoc --version`
-* The specific version of this source code (you can use `git log -1` to get the
-  latest commit ID)
-* Any local changes you may have
+The traits are Apple's: `BinaryDelimitedStreams` and `FieldMaskUtilities`, both on by default.
+
+The fork's own tests, in `Fork Tests`, cover what Apple's tests do not reach: every length of `bytes`, malformed Base64, the edges of timestamps and durations, and the size of signed varints. They pass against Apple's 1.44.0 too.
+
+Apple's benchmarks, fuzzers, conformance runner, reference output and documentation are not here. They are in Apple's repository.
+
+No rule.codes package depends on this one.
+
+## License
+
+This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, tests and the code marked above as Apple's are Apple's and are under the Apache License 2.0 with its Runtime Library Exception, in `LICENSE-APACHE`. The generated well-known types come from Google's Protocol Buffers, under the BSD licence in `Sources/protobuf/protobuf/LICENSE`. `protoc` holds Protocol Buffers and Abseil, whose licences are beside their sources in `Sources/protobuf`. Each file that comes from Apple keeps its header, and says so where it was changed.

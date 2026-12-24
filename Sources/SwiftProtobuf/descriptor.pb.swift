@@ -15,6 +15,8 @@
 // license that can be found in the LICENSE file or at
 // https://developers.google.com/open-source/licenses/bsd
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 // Author: kenton@google.com (Kenton Varda)
 //  Based on original Protocol Buffers design by
 //  Sanjay Ghemawat, Jeff Dean, and others.
@@ -24,9 +26,9 @@
 // without any other information (e.g. without reading its imports).
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+public import FoundationEssentials
 #else
-import Foundation
+public import Foundation
 #endif
 // 'import SwiftProtobuf' suppressed, this proto file is meant to be bundled in the runtime.
 
@@ -389,7 +391,7 @@ public nonisolated struct Google_Protobuf_DescriptorProto: @unchecked Sendable {
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _storage = unsafe _StorageClass.defaultInstance
 }
 
 public nonisolated struct Google_Protobuf_ExtensionRangeOptions: ExtensibleMessage, Sendable {
@@ -879,7 +881,7 @@ public nonisolated struct Google_Protobuf_EnumDescriptorProto: @unchecked Sendab
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _storage = unsafe _StorageClass.defaultInstance
 }
 
 /// Describes a value within an enum.
@@ -1026,7 +1028,7 @@ public nonisolated struct Google_Protobuf_MethodDescriptorProto: @unchecked Send
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _storage = unsafe _StorageClass.defaultInstance
 }
 
 public nonisolated struct Google_Protobuf_FileOptions: ExtensibleMessage, @unchecked Sendable {
@@ -1317,7 +1319,7 @@ public nonisolated struct Google_Protobuf_FileOptions: ExtensibleMessage, @unche
   public init() {}
 
   public var _protobuf_extensionFieldValues = ExtensionFieldValueSet()
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _storage = unsafe _StorageClass.defaultInstance
 }
 
 public nonisolated struct Google_Protobuf_MessageOptions: ExtensibleMessage, Sendable {
@@ -1826,7 +1828,7 @@ public nonisolated struct Google_Protobuf_FieldOptions: ExtensibleMessage, @unch
   public init() {}
 
   public var _protobuf_extensionFieldValues = ExtensionFieldValueSet()
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _storage = unsafe _StorageClass.defaultInstance
 }
 
 public nonisolated struct Google_Protobuf_OneofOptions: ExtensibleMessage, Sendable {
@@ -2001,7 +2003,7 @@ public nonisolated struct Google_Protobuf_EnumValueOptions: ExtensibleMessage, @
   public init() {}
 
   public var _protobuf_extensionFieldValues = ExtensionFieldValueSet()
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _storage = unsafe _StorageClass.defaultInstance
 }
 
 public nonisolated struct Google_Protobuf_ServiceOptions: ExtensibleMessage, Sendable {
@@ -2693,7 +2695,7 @@ public nonisolated struct Google_Protobuf_FeatureSetDefaults: Sendable {
 
     public init() {}
 
-    fileprivate var _storage = _StorageClass.defaultInstance
+    fileprivate var _storage = unsafe _StorageClass.defaultInstance
   }
 
   public init() {}

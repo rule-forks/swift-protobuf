@@ -12,26 +12,21 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
 
-/// The name of the case used to represent unrecognized values in proto3.
-/// This case has an associated value containing the raw integer value.
 private let unrecognizedCaseName = "UNRECOGNIZED"
 
-/// Generates a Swift enum from a protobuf enum descriptor.
 class EnumGenerator {
-    // TODO: Move these conformances back onto the `Enum` protocol when we do a major release.
-    private static let requiredProtocolConformancesForEnums = ["Swift.CaseIterable"].joined(separator: ", ")
 
     private let enumDescriptor: EnumDescriptor
     private let generatorOptions: GeneratorOptions
     private let namer: SwiftProtobufNamer
 
-    /// The aliasInfo for the values.
     private let aliasInfo: EnumDescriptor.ValueAliasInfo
-    /// The values that aren't aliases, sorted by number.
     private let mainEnumValueDescriptorsSorted: [EnumValueDescriptor]
 
     private let swiftRelativeName: String
@@ -54,6 +49,10 @@ class EnumGenerator {
         swiftRelativeName = namer.relativeName(enum: descriptor)
         swiftFullName = namer.fullName(enum: descriptor)
     }
+}
+
+extension EnumGenerator {
+    private static let requiredProtocolConformancesForEnums = ["Swift.CaseIterable"].joined(separator: ", ")
 
     func generateMainEnum(printer p: inout CodePrinter) {
         let visibility = generatorOptions.visibilitySourceSnippet
@@ -78,10 +77,8 @@ class EnumGenerator {
                 p.print("\(visibility)typealias RawValue = Int")
             }
 
-            // Cases/aliases
             generateCasesOrAliases(printer: &p)
 
-            // Generate the default initializer.
             p.print(
                 "",
                 "\(visibility)init() {"
@@ -135,9 +132,6 @@ class EnumGenerator {
         p.print("}")
     }
 
-    /// Generates the cases or statics (for alias) for the values.
-    ///
-    /// - Parameter p: The code printer.
     private func generateCasesOrAliases(printer p: inout CodePrinter) {
         let visibility = generatorOptions.visibilitySourceSnippet
         for enumValueDescriptor in namer.uniquelyNamedValues(valueAliasInfo: aliasInfo) {
@@ -160,9 +154,6 @@ class EnumGenerator {
         }
     }
 
-    /// Generates the mapping from case numbers to their text/JSON names.
-    ///
-    /// - Parameter p: The code printer.
     private func generateProtoNameProviding(printer p: inout CodePrinter) {
         let visibility = generatorOptions.visibilitySourceSnippet
 
@@ -175,23 +166,6 @@ class EnumGenerator {
 
         var writer = ProtoNameInstructionWriter()
         for v in mainEnumValueDescriptorsSorted {
-            // descriptor.cc (i.e. - protoc) validates that if
-            // 'pb.enumvalue.json' is used on an enum value where there are
-            // aliases, they all must have the *same* value set
-            // (descriptor_unittest.cc also confirms this). Meaning that there
-            // aren't multiple json names when there are aliases.
-            // json_enumval_custom_string_test.cc also goes on to test/confirm
-            // that the proto name and the json name are always accepted for
-            // json.
-            //
-            // There is no opcode in the NameMap handling to hand a custom json
-            // name along with aliases, if we write out the aliases first, and
-            // then write out the unique value second the number to names map
-            // will get the correct json/proto names to use. If there are no
-            // aliases, we can also still use unique value. So the aliases case
-            // gets a small amount of bloat compared to what might otherwise be
-            // optimial, but give the edge case that this is (use of the option
-            // AND aliases), that seems reasonable.
             if v.options.hasPb_Enumvalue_json && v.options.Pb_Enumvalue_json.hasString,
                 v.options.Pb_Enumvalue_json.string != v.name
             {
@@ -210,9 +184,6 @@ class EnumGenerator {
         )
     }
 
-    /// Generates `init?(rawValue:)` for the enum.
-    ///
-    /// - Parameter p: The code printer.
     private func generateInitRawValue(printer p: inout CodePrinter) {
         let visibility = generatorOptions.visibilitySourceSnippet
 
@@ -233,14 +204,9 @@ class EnumGenerator {
         p.print("}")
     }
 
-    /// Generates the `rawValue` property of the enum.
-    ///
-    /// - Parameter p: The code printer.
     private func generateRawValueProperty(printer p: inout CodePrinter) {
         let visibility = generatorOptions.visibilitySourceSnippet
 
-        // See https://github.com/apple/swift-protobuf/issues/904 for full
-        // details on why maxCasesInSwitch is necessary.
         let maxCasesInSwitch = generatorOptions.maxCasesInSwitch
         let neededCases = mainEnumValueDescriptorsSorted.count + (enumDescriptor.isClosed ? 0 : 1)
         let useMultipleSwitches = neededCases > maxCasesInSwitch

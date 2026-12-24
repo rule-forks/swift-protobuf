@@ -7,6 +7,8 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Proto2 binary coding requires storing and recoding of unknown fields.
 /// This simple support class handles that requirement.  A property of this type
@@ -15,23 +17,19 @@
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    public import FoundationEssentials
 #else
-import Foundation
+    public import Foundation
 #endif
 
-/// Contains any unknown fields in a decoded message; that is, fields that were
-/// sent on the wire but were not recognized by the generated message
-/// implementation or were valid field numbers but with mismatching wire
-/// formats (for example, a field encoded as a varint when a fixed32 integer
-/// was expected).
 public struct UnknownStorage: Equatable, Sendable {
 
-    /// The raw protocol buffer binary-encoded bytes that represent the unknown
-    /// fields of a decoded message.
     public private(set) var data = Data()
 
     public init() {}
+}
+
+extension UnknownStorage {
 
     package mutating func append(protobufData: Data) {
         data.append(protobufData)

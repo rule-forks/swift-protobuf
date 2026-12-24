@@ -12,18 +12,14 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-/// Visitor that serializes a message into JSON map format.
-///
-/// This expects to alternately visit the keys and values for a JSON
-/// map.  It only accepts singular values.  Keys should be identified
-/// as `fieldNumber:1`, values should be identified as `fieldNumber:2`
-///
 internal struct JSONMapEncodingVisitor: SelectiveVisitor {
     private var separator: StaticString?
     internal var encoder: JSONEncoder
@@ -34,10 +30,12 @@ internal struct JSONMapEncodingVisitor: SelectiveVisitor {
         self.options = options
     }
 
+}
+
+extension JSONMapEncodingVisitor {
+
     internal var bytesResult: [UInt8] {
-        get {
-            encoder.bytesResult
-        }
+        encoder.bytesResult
     }
 
     private mutating func startKey() {
@@ -53,14 +51,12 @@ internal struct JSONMapEncodingVisitor: SelectiveVisitor {
     }
 
     mutating func visitSingularFloatField(value: Float, fieldNumber: Int) throws {
-        // Doubles/Floats can never be map keys, only values
         assert(fieldNumber == 2)
         startValue()
         encoder.putFloatValue(value: value)
     }
 
     mutating func visitSingularDoubleField(value: Double, fieldNumber: Int) throws {
-        // Doubles/Floats can never be map keys, only values
         assert(fieldNumber == 2)
         startValue()
         encoder.putDoubleValue(value: value)
@@ -154,14 +150,12 @@ internal struct JSONMapEncodingVisitor: SelectiveVisitor {
     }
 
     mutating func visitSingularBytesField(value: Data, fieldNumber: Int) throws {
-        // Bytes can only be map values, never keys
         assert(fieldNumber == 2)
         startValue()
         encoder.putBytesValue(value: value)
     }
 
     mutating func visitSingularEnumField<E: Enum>(value: E, fieldNumber: Int) throws {
-        // Enums can only be map values, never keys
         assert(fieldNumber == 2)
         startValue()
         if let e = value as? (any _CustomJSONCodable) {
@@ -175,18 +169,9 @@ internal struct JSONMapEncodingVisitor: SelectiveVisitor {
     }
 
     mutating func visitSingularMessageField<M: Message>(value: M, fieldNumber: Int) throws {
-        // Messages can only be map values, never keys
         assert(fieldNumber == 2)
         startValue()
         let json = try value.jsonString(options: options)
         encoder.append(text: json)
     }
-
-    // SelectiveVisitor will block:
-    // - single Groups
-    // - everything repeated
-    // - everything packed
-    // - all maps
-    // - unknown fields
-    // - extensions
 }

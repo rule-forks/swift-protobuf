@@ -12,13 +12,14 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-/// Visitor that serializes a message into JSON format.
 internal struct JSONEncodingVisitor: Visitor {
 
     private var encoder = JSONEncoder()
@@ -26,25 +27,23 @@ internal struct JSONEncodingVisitor: Visitor {
     private var extensions: ExtensionFieldValueSet?
     private var options: JSONEncodingOptions
 
-    /// The JSON text produced by the visitor, as raw UTF8 bytes.
+    init(type: any Message.Type, options: JSONEncodingOptions) throws {
+        guard let nameProviding = type as? any _ProtoNameProviding.Type else {
+            throw JSONEncodingError.missingFieldNames
+        }
+        self.nameMap = nameProviding._protobuf_nameMap
+        self.options = options
+    }
+}
+
+extension JSONEncodingVisitor {
+
     var dataResult: [UInt8] {
         encoder.dataResult
     }
 
-    /// The JSON text produced by the visitor, as a String.
     internal var stringResult: String {
         encoder.stringResult
-    }
-
-    /// Creates a new visitor for serializing a message of the given type to JSON
-    /// format.
-    init(type: any Message.Type, options: JSONEncodingOptions) throws {
-        if let nameProviding = type as? any _ProtoNameProviding.Type {
-            self.nameMap = nameProviding._protobuf_nameMap
-        } else {
-            throw JSONEncodingError.missingFieldNames
-        }
-        self.options = options
     }
 
     mutating func startArray() {
@@ -83,7 +82,6 @@ internal struct JSONEncodingVisitor: Visitor {
     }
 
     mutating func visitUnknown(bytes: Data) throws {
-        // JSON encoding has no provision for carrying proto2 unknown fields.
     }
 
     mutating func visitSingularFloatField(value: Float, fieldNumber: Int) throws {
@@ -182,10 +180,8 @@ internal struct JSONEncodingVisitor: Visitor {
             let json = try m.encodedJSONString(options: options)
             encoder.append(text: json)
         } else if let newNameMap = (M.self as? any _ProtoNameProviding.Type)?._protobuf_nameMap {
-            // Preserve outer object's name and extension maps; restore them before returning
             let oldNameMap = self.nameMap
             let oldExtensions = self.extensions
-            // Install inner object's name and extension maps
             self.nameMap = newNameMap
             startObject(message: value)
             try value.traverse(visitor: &self)
@@ -339,7 +335,6 @@ internal struct JSONEncodingVisitor: Visitor {
                 encoder.append(text: json)
             }
         } else if let newNameMap = (M.self as? any _ProtoNameProviding.Type)?._protobuf_nameMap {
-            // Preserve name and extension maps for outer object
             let oldNameMap = self.nameMap
             let oldExtensions = self.extensions
             self.nameMap = newNameMap
@@ -348,7 +343,6 @@ internal struct JSONEncodingVisitor: Visitor {
                 try v.traverse(visitor: &self)
                 endObject()
             }
-            // Restore outer object's name and extension maps before returning
             self.nameMap = oldNameMap
             self.extensions = oldExtensions
         } else {
@@ -361,16 +355,13 @@ internal struct JSONEncodingVisitor: Visitor {
         try visitRepeatedMessageField(value: value, fieldNumber: fieldNumber)
     }
 
-    // Packed fields are handled the same as non-packed fields, so JSON just
-    // relies on the default implementations in Visitor.swift
-
     mutating func visitMapField<KeyType, ValueType: MapValueType>(
         fieldType: _ProtobufMap<KeyType, ValueType>.Type,
         value: _ProtobufMap<KeyType, ValueType>.BaseType,
         fieldNumber: Int
     ) throws {
         try iterateAndEncode(map: value, fieldNumber: fieldNumber, isOrderedBefore: KeyType._lessThan) {
-            (visitor: inout JSONMapEncodingVisitor, key, value) throws -> Void in
+            (visitor: inout JSONMapEncodingVisitor, key, value) throws in
             try KeyType.visitSingular(value: key, fieldNumber: 1, with: &visitor)
             try ValueType.visitSingular(value: value, fieldNumber: 2, with: &visitor)
         }
@@ -382,7 +373,7 @@ internal struct JSONEncodingVisitor: Visitor {
         fieldNumber: Int
     ) throws where ValueType.RawValue == Int {
         try iterateAndEncode(map: value, fieldNumber: fieldNumber, isOrderedBefore: KeyType._lessThan) {
-            (visitor: inout JSONMapEncodingVisitor, key, value) throws -> Void in
+            (visitor: inout JSONMapEncodingVisitor, key, value) throws in
             try KeyType.visitSingular(value: key, fieldNumber: 1, with: &visitor)
             try visitor.visitSingularEnumField(value: value, fieldNumber: 2)
         }
@@ -394,14 +385,12 @@ internal struct JSONEncodingVisitor: Visitor {
         fieldNumber: Int
     ) throws {
         try iterateAndEncode(map: value, fieldNumber: fieldNumber, isOrderedBefore: KeyType._lessThan) {
-            (visitor: inout JSONMapEncodingVisitor, key, value) throws -> Void in
+            (visitor: inout JSONMapEncodingVisitor, key, value) throws in
             try KeyType.visitSingular(value: key, fieldNumber: 1, with: &visitor)
             try visitor.visitSingularMessageField(value: value, fieldNumber: 2)
         }
     }
 
-    /// Helper to encapsulate the common structure of iterating over a map
-    /// and encoding the keys and values.
     private mutating func iterateAndEncode<K, V>(
         map: [K: V],
         fieldNumber: Int,
@@ -424,8 +413,6 @@ internal struct JSONEncodingVisitor: Visitor {
         encoder.append(text: "}")
     }
 
-    /// Helper function that throws an error if the field number could not be
-    /// resolved.
     private mutating func startField(for number: Int) throws {
         let name: _NameMap.Name?
 
@@ -435,7 +422,7 @@ internal struct JSONEncodingVisitor: Visitor {
             name = nameMap.names(for: number)?.json
         }
 
-        if let name = name {
+        if let name {
             encoder.startField(name: name)
         } else if let name = extensions?[number]?.protobufExtension.fieldName {
             encoder.startExtensionField(name: name)

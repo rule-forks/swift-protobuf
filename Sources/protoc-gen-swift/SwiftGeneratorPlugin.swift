@@ -16,12 +16,22 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
 
 @main
 struct SwiftGeneratorPlugin: CodeGenerator {
+
+    var supportedFeatures: [SwiftProtobufPluginLibrary.Google_Protobuf_Compiler_CodeGeneratorResponse.Feature] = [
+        .proto3Optional, .supportsEditions,
+    ]
+
+}
+
+extension SwiftGeneratorPlugin {
 
     func generate(
         files: [SwiftProtobufPluginLibrary.FileDescriptor],
@@ -37,18 +47,13 @@ struct SwiftGeneratorPlugin: CodeGenerator {
             let fileGenerator = FileGenerator(fileDescriptor: fileDescriptor, generatorOptions: options)
             var printer = CodePrinter(addNewlines: true)
             fileGenerator.generateOutputFile(printer: &printer, errorString: &errorString)
-            if let errorString = errorString {
-                // If generating multiple files, scope the message with the file that triggered it.
+            if let errorString {
                 let fullError = files.count > 1 ? "\(fileDescriptor.name): \(errorString)" : errorString
                 throw GenerationError.message(message: fullError)
             }
             try generatorOutputs.add(fileName: fileGenerator.outputFilename, contents: printer.content)
         }
     }
-
-    var supportedFeatures: [SwiftProtobufPluginLibrary.Google_Protobuf_Compiler_CodeGeneratorResponse.Feature] = [
-        .proto3Optional, .supportsEditions,
-    ]
 
     var supportedEditionRange: ClosedRange<Google_Protobuf_Edition> {
         Google_Protobuf_Edition.proto2...Google_Protobuf_Edition.edition2026
@@ -67,12 +72,8 @@ struct SwiftGeneratorPlugin: CodeGenerator {
             Stderr.print("WARNING: unknown version of protoc, use 3.2.x or later to ensure JSON support is correct.")
             return
         }
-        // 3.2.x is what added the compiler_version, so there is no need to
-        // ensure that the version of protoc being used is newer, if the field
-        // is there, the JSON support should be good.
     }
 
-    // Provide an expanded version of help.
     func printHelp() {
         print(
             """
@@ -108,5 +109,4 @@ struct SwiftGeneratorPlugin: CodeGenerator {
             """
         )
     }
-
 }

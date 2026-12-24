@@ -14,8 +14,53 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 public struct ExtensionFieldValueSet: Hashable, Sendable {
     fileprivate var values = [Int: any AnyExtensionField]()
+
+    public init() {}
+
+    #if FieldMaskUtilities
+        internal var isEmpty: Bool {
+            values.isEmpty
+        }
+
+        internal mutating func mergeSingleLevel(
+            from other: ExtensionFieldValueSet,
+            pendingMerges: inout [PendingChildMerge]
+        ) throws {
+            for (fieldNumber, srcField) in other.values {
+                if values.index(forKey: fieldNumber) != nil {
+                    var visitor = MessageMergeVisitor()
+                    try srcField.traverse(visitor: &visitor)
+                    if !visitor.fields.isEmpty {
+                        var pending: [PendingChildMerge] = []
+                        swap(&pending, &pendingMerges)
+                        var decoder = MessageMergeDecoder(
+                            fields: visitor.fields,
+                            isExtension: true,
+                            pendingMerges: pending
+                        )
+                        pending = []
+                        defer {
+                            pendingMerges = decoder.pendingMerges
+                        }
+                        try modify(index: fieldNumber) { slot in
+                            while try decoder.nextFieldNumber() != nil {
+                                try slot?.decodeExtensionField(decoder: &decoder)
+                            }
+                        }
+                    }
+                } else {
+                    values[fieldNumber] = srcField
+                }
+            }
+        }
+    #endif
+}
+
+extension ExtensionFieldValueSet {
 
     public static func == (
         lhs: ExtensionFieldValueSet,
@@ -25,27 +70,20 @@ public struct ExtensionFieldValueSet: Hashable, Sendable {
             return false
         }
         for (index, l) in lhs.values {
-            if let r = rhs.values[index] {
-                if type(of: l) != type(of: r) {
-                    return false
-                }
-                if !l.isEqual(other: r) {
-                    return false
-                }
-            } else {
+            guard let r = rhs.values[index] else {
+                return false
+            }
+            if type(of: l) != type(of: r) {
+                return false
+            }
+            if !l.isEqual(other: r) {
                 return false
             }
         }
         return true
     }
 
-    public init() {}
-
     public func hash(into hasher: inout Hasher) {
-        // AnyExtensionField is not Hashable, and the Self constraint that would
-        // add breaks some of the uses of it; so the only choice is to manually
-        // mix things in. However, one must remember to do things in an order
-        // independent manner.
         var hash = 16_777_619
         for (fieldNumber, v) in values {
             var localHasher = hasher
@@ -73,8 +111,6 @@ public struct ExtensionFieldValueSet: Hashable, Sendable {
         index: Int,
         _ modifier: (inout (any AnyExtensionField)?) throws -> ReturnType
     ) rethrows -> ReturnType {
-        // This internal helper exists to invoke the _modify accessor on Dictionary for the given operation, which can avoid CoWs
-        // during the modification operation.
         try modifier(&values[index])
     }
 
@@ -86,42 +122,4 @@ public struct ExtensionFieldValueSet: Hashable, Sendable {
         }
         return true
     }
-
-    #if FieldMaskUtilities
-    internal var isEmpty: Bool {
-        values.isEmpty
-    }
-
-    internal mutating func mergeSingleLevel(
-        from other: ExtensionFieldValueSet,
-        pendingMerges: inout [PendingChildMerge]
-    ) throws {
-        for (fieldNumber, srcField) in other.values {
-            if values.index(forKey: fieldNumber) != nil {
-                var visitor = MessageMergeVisitor()
-                try srcField.traverse(visitor: &visitor)
-                if !visitor.fields.isEmpty {
-                    var pending: [PendingChildMerge] = []
-                    swap(&pending, &pendingMerges)
-                    var decoder = MessageMergeDecoder(
-                        fields: visitor.fields,
-                        isExtension: true,
-                        pendingMerges: pending
-                    )
-                    pending = []
-                    defer {
-                        pendingMerges = decoder.pendingMerges
-                    }
-                    try modify(index: fieldNumber) { slot in
-                        while try decoder.nextFieldNumber() != nil {
-                            try slot?.decodeExtensionField(decoder: &decoder)
-                        }
-                    }
-                }
-            } else {
-                values[fieldNumber] = srcField
-            }
-        }
-    }
-    #endif
 }

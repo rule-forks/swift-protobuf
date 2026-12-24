@@ -7,13 +7,9 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
-///
-/// This provides the logic for each file that is stored in the plugin request.
-/// In particular, generateOutputFile() actually builds a Swift source file
-/// to represent a single .proto input.  Note that requests typically contain
-/// a number of proto files that are not to be generated.
-///
-// -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
@@ -22,21 +18,6 @@ class FileGenerator {
     private let fileDescriptor: FileDescriptor
     private let generatorOptions: GeneratorOptions
     private let namer: SwiftProtobufNamer
-
-    var outputFilename: String {
-        let ext = ".pb.swift"
-        let pathParts = NamingUtils.splitPath(pathname: fileDescriptor.name)
-        switch generatorOptions.outputNaming {
-        case .fullPath:
-            return pathParts.dir + pathParts.base + ext
-        case .pathToUnderscores:
-            let dirWithUnderscores =
-                pathParts.dir.replacingOccurrences(of: "/", with: "_")
-            return dirWithUnderscores + pathParts.base + ext
-        case .dropPath:
-            return pathParts.base + ext
-        }
-    }
 
     init(
         fileDescriptor: FileDescriptor,
@@ -49,9 +30,27 @@ class FileGenerator {
             protoFileToModuleMappings: generatorOptions.protoToModuleMappings
         )
     }
+}
 
-    /// Generate, if `errorString` gets filled in, then report error instead of using
-    /// what written into `printer`.
+extension FileGenerator {
+
+    var outputFilename: String {
+        let ext = ".pb.swift"
+        let pathParts = NamingUtils.splitPath(pathname: fileDescriptor.name)
+        switch generatorOptions.outputNaming {
+        case .fullPath:
+            return pathParts.dir + pathParts.base + ext
+
+        case .pathToUnderscores:
+            let dirWithUnderscores =
+                pathParts.dir.replacingOccurrences(of: "/", with: "_")
+            return dirWithUnderscores + pathParts.base + ext
+
+        case .dropPath:
+            return pathParts.base + ext
+        }
+    }
+
     func generateOutputFile(printer p: inout CodePrinter, errorString: inout String?) {
         guard
             fileDescriptor.options.swiftPrefix.isEmpty
@@ -79,33 +78,21 @@ class FileGenerator {
             """
         )
 
-        // Attempt to bring over the comments at the top of the .proto file as
-        // they likely contain copyrights/preamble/etc.
-        //
-        // The C++ FileDescriptor::GetSourceLocation(), says the location for
-        // the file is an empty path. That never seems to have comments on it.
-        // https://github.com/protocolbuffers/protobuf/issues/2249 opened to
-        // figure out the right way to do this but going forward best bet seems
-        // to be to look for the "edition" or the "syntax" decl.
         let editionPath = IndexPath(index: Google_Protobuf_FileDescriptorProto.FieldNumbers.edition)
         let syntaxPath = IndexPath(index: Google_Protobuf_FileDescriptorProto.FieldNumbers.syntax)
         var commentLocation: Google_Protobuf_SourceCodeInfo.Location? = nil
         if self.generatorOptions.experimentalStripNonfunctionalCodegen {
-            // Comments are inherently non-functional, and may change subtly on
-            // transformations.
         } else if let location = fileDescriptor.sourceCodeInfoLocation(path: editionPath) {
             commentLocation = location
         } else if let location = fileDescriptor.sourceCodeInfoLocation(path: syntaxPath) {
             commentLocation = location
         }
-        if let commentLocation = commentLocation {
+        if let commentLocation {
             let comments = commentLocation.asSourceComment(
                 commentPrefix: "///",
                 leadingDetachedPrefix: "//"
             )
             if !comments.isEmpty {
-                // If the was a leading or tailing comment it won't have a blank
-                // line, after it, so ensure there is one.
                 p.print(comments, newlines: !comments.hasSuffix("\n\n"))
             }
         }
@@ -151,8 +138,6 @@ class FileGenerator {
             hasImports = true
         }
 
-        // If there is nothing to generate, then just record that and be done (usually means
-        // there just was one or more services).
         guard fileDefinesTypes else {
             if hasImports {
                 p.print()
@@ -202,18 +187,10 @@ class FileGenerator {
                 "// MARK: - Extension support defined in \(filename)."
             )
 
-            // Generate the Swift Extensions on the Messages that provide the api
-            // for using the protobuf extension.
             extensionSet.generateMessageSwiftExtensions(printer: &p)
 
-            // Generate a registry for the file.
             extensionSet.generateFileProtobufExtensionRegistry(printer: &p)
 
-            // Generate the Extension's declarations (used by the two above things).
-            //
-            // This is done after the other two as the only time developers will need
-            // these symbols is if they are manually building their own ExtensionMap;
-            // so the others are assumed more interesting.
             extensionSet.generateProtobufExtensionDeclarations(printer: &p)
         }
 

@@ -7,89 +7,65 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Numeric parsing helper for float and double strings
 ///
 // -----------------------------------------------------------------------------
 
 #if canImport(Glibc)
-import Glibc
+    import Glibc
 #elseif canImport(Musl)
-import Musl
+    import Musl
 #elseif canImport(Android)
-import Android
+    import Android
 #elseif canImport(WASILibc)
-import WASILibc
+    import WASILibc
 #elseif canImport(Darwin)
-import Darwin
+    import Darwin
 #elseif os(Windows)
-import CRT
+    import CRT
 #endif
 
-/// Support parsing float/double values from UTF-8
+@safe
 internal class DoubleParser {
-    // Temporary buffer so we can null-terminate the UTF-8 string
-    // before calling the C standard library to parse it.
-    //
-    // In theory, JSON writers should be able to represent any IEEE Double
-    // in at most 25 bytes, but many writers will emit more digits than
-    // necessary, so we size this generously; but we could still fail to
-    // parse if someone crafts something really long (especially for
-    // TextFormat due to overflows (see below)).
     private var work =
         UnsafeMutableBufferPointer<Int8>.allocate(capacity: 128)
 
     deinit {
-        work.deallocate()
+        unsafe work.deallocate()
     }
+}
+
+extension DoubleParser {
 
     func utf8ToDouble(
         bytes: UnsafeRawBufferPointer,
         start: UnsafeRawBufferPointer.Index,
         end: UnsafeRawBufferPointer.Index
     ) -> Double? {
-        utf8ToDouble(bytes: UnsafeRawBufferPointer(rebasing: bytes[start..<end]))
+        unsafe utf8ToDouble(bytes: UnsafeRawBufferPointer(rebasing: bytes[start..<end]))
     }
 
     func utf8ToDouble(bytes: UnsafeRawBufferPointer, finiteOnly: Bool = true) -> Double? {
-        // Reject unreasonably long or short UTF8 number
-        if work.count <= bytes.count || bytes.count < 1 {
+        guard bytes.count >= 1, unsafe bytes.count < work.count, let start = unsafe work.baseAddress else {
             return nil
         }
 
-        // NOTE: The callers must prescreen the input to ensure it is a valid JSON style double,
-        // meaning it uses '.', and only that, as the decimal seperator.
+        unsafe UnsafeMutableRawBufferPointer(work).copyMemory(from: bytes)
+        unsafe work[bytes.count] = 0
 
-        UnsafeMutableRawBufferPointer(work).copyMemory(from: bytes)
-        work[bytes.count] = 0
+        var e: UnsafeMutablePointer<Int8>? = unsafe start
+        var d = unsafe strtod(start, &e)
 
-        // Use C library strtod() to parse it
-        var e: UnsafeMutablePointer<Int8>? = work.baseAddress
-        var d = strtod(work.baseAddress!, &e)
-
-        // Fail if strtod() did not consume everything we expected.
-        if e != work.baseAddress! + bytes.count {
-            // strtod() stopped early (maybe because the locale uses a
-            // different decimal point than "."), so retry with Double().
-            // TODO: Switch to a stdlib Double(_: UTF8Span) initializer once
-            // one exists and we can use it, and drop strtod() entirely.
-            guard let v = Double(String(decoding: bytes, as: UTF8.self)) else {
+        if unsafe e != start + bytes.count {
+            guard let v = unsafe Double(String(decoding: bytes, as: UTF8.self)) else {
                 return nil
             }
             d = v
         }
 
-        // If strtod() thought the number was out of range, it will return
-        // a non-finite number...
-        //
-        // TextFormat specifically calls out handling for overflows for
-        // float/double fields:
-        // https://protobuf.dev/reference/protobuf/textformat-spec/#value
-        //
-        // > Overflows are treated as infinity or -infinity.
-        //
-        // But the JSON protobuf spec doesn't mention anything:
-        // https://protobuf.dev/programming-guides/proto3/#json
         if finiteOnly && !d.isFinite {
             return nil
         }

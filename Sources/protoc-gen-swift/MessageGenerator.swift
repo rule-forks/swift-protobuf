@@ -14,6 +14,8 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
@@ -95,14 +97,34 @@ class MessageGenerator {
             storage = nil
         }
     }
+}
+
+private struct MessageFieldFactory {
+    private let generatorOptions: GeneratorOptions
+    private let namer: SwiftProtobufNamer
+    private let useHeapStorage: Bool
+    private let oneofs: [OneofGenerator]
+
+    init(
+        generatorOptions: GeneratorOptions,
+        namer: SwiftProtobufNamer,
+        useHeapStorage: Bool,
+        oneofGenerators: [OneofGenerator]
+    ) {
+        self.generatorOptions = generatorOptions
+        self.namer = namer
+        self.useHeapStorage = useHeapStorage
+        oneofs = oneofGenerators
+    }
+}
+
+extension MessageGenerator {
 
     func generateMainStruct(
         printer p: inout CodePrinter,
         parent: MessageGenerator?,
         errorString: inout String?
     ) {
-        // protoc does this validation; this is just here as a safety net because what is
-        // generated and how the runtime works assumes this.
         if descriptor.useMessageSetWireFormat {
             guard fields.isEmpty else {
                 errorString = "\(descriptor.fullName) has the option message_set_wire_format but it also has fields."
@@ -129,7 +151,6 @@ class MessageGenerator {
             conformances.append("\(namer.swiftProtobufModulePrefix)ExtensibleMessage")
         }
 
-        // Messages that have a storage class will always need @unchecked.
         let needsUnchecked = storage != nil
         conformances.append(needsUnchecked ? "@unchecked Sendable" : "Sendable")
 
@@ -159,32 +180,26 @@ class MessageGenerator {
                 o.generateMainEnum(printer: &p)
             }
 
-            // Nested enums
             for e in enums {
                 e.generateMainEnum(printer: &p)
             }
 
-            // Nested messages
             for m in messages {
                 m.generateMainStruct(printer: &p, parent: self, errorString: &errorString)
             }
 
-            // Generate the default initializer. If we don't, Swift seems to sometimes
-            // generate it along with others that can take public proprerties. When it
-            // generates the others doesn't seem to be documented.
             p.print(
                 "",
                 "\(visibility)init() {}"
             )
 
-            // Optional extension support
             if isExtensible {
                 p.print(
                     "",
                     "\(visibility)var _protobuf_extensionFieldValues = \(namer.swiftProtobufModulePrefix)ExtensionFieldValueSet()"
                 )
             }
-            if let storage = storage {
+            if let storage {
                 if !isExtensible {
                     p.print()
                 }
@@ -213,7 +228,7 @@ class MessageGenerator {
         p.withIndentation { p in
             if generatorOptions.experimentalHiddenNames.contains(.types) {
                 p.print("\(visibility)static let protoMessageName: String = \"\"")
-            } else if let parent = parent {
+            } else if let parent {
                 p.print(
                     "\(visibility)static let protoMessageName: String = \(parent.swiftFullName).protoMessageName + \".\(descriptor.name)\""
                 )
@@ -225,7 +240,7 @@ class MessageGenerator {
                 p.print("\(visibility)static let protoMessageName: String = \"\(descriptor.name)\"")
             }
             generateProtoNameProviding(printer: &p)
-            if let storage = storage {
+            if let storage {
                 p.print()
                 storage.generateTypeDeclaration(printer: &p)
                 p.print()
@@ -233,7 +248,6 @@ class MessageGenerator {
             }
             p.print()
             generateIsInitialized(printer: &p)
-            // generateIsInitialized provides a blank line after itself.
             generateDecodeMessage(printer: &p)
             p.print()
             generateTraverse(printer: &p)
@@ -242,7 +256,6 @@ class MessageGenerator {
         }
         p.print("}")
 
-        // Nested enums and messages
         for e in enums {
             e.generateRuntimeSupport(printer: &p)
         }
@@ -275,9 +288,6 @@ class MessageGenerator {
         }
     }
 
-    /// Generates the `decodeMessage` method for the message.
-    ///
-    /// - Parameter p: The code printer.
     private func generateDecodeMessage(printer p: inout CodePrinter) {
         p.print(
             "\(visibility)mutating func decodeMessage<D: \(namer.swiftProtobufModulePrefix)Decoder>(decoder: inout D) throws {"
@@ -287,13 +297,8 @@ class MessageGenerator {
                 p.print("_ = _uniqueStorage()")
             }
 
-            // protoc allows message_set_wire_format without any extension ranges; no clue what that
-            // actually would mean (since message_set_wire_format can't have fields), but make sure
-            // there are extensions ranges as that is what provides the extension support in the
-            // rest of the generation.
             if descriptor.useMessageSetWireFormat && isExtensible {
 
-                // MessageSet hands off the decode to the decoder to do the custom logic into the extensions.
                 p.print(
                     "try decoder.decodeExtensionFieldsAsMessageSet(values: &_protobuf_extensionFieldValues, messageType: \(swiftFullName).self)"
                 )
@@ -309,11 +314,6 @@ class MessageGenerator {
                     generateWithLifetimeExtension(printer: &p, throws: true) { p in
                         p.print("while let fieldNumber = try decoder.nextFieldNumber() {")
                         p.withIndentation { p in
-                            // If a message only has extensions and there are multiple extension
-                            // ranges, get more compact source gen by still using the `switch..case`
-                            // code. This also avoids typechecking performance issues if there are
-                            // dozens of ranges because we aren't constructing a single large
-                            // expression containing untyped integer literals.
                             let normalizedExtensionRanges = descriptor._normalizedExtensionRanges
                             if !fields.isEmpty || normalizedExtensionRanges.count > 3 {
                                 p.print(
@@ -338,8 +338,6 @@ class MessageGenerator {
                                     "}"
                                 )
                             } else if isExtensible {
-                                // Just output a simple if-statement if the message had no fields of its
-                                // own but we still need to generate a decode statement for extensions.
                                 p.print(
                                     "if \(normalizedExtensionRanges.swiftBooleanExpression(variable: "fieldNumber")) {"
                                 )
@@ -358,14 +356,11 @@ class MessageGenerator {
         p.print("}")
     }
 
-    /// Generates the `traverse` method for the message.
-    ///
-    /// - Parameter p: The code printer.
     private func generateTraverse(printer p: inout CodePrinter) {
         p.print("\(visibility)func traverse<V: \(namer.swiftProtobufModulePrefix)Visitor>(visitor: inout V) throws {")
         p.withIndentation { p in
             generateWithLifetimeExtension(printer: &p, throws: true) { p in
-                if let storage = storage {
+                if let storage {
                     storage.generatePreTraverse(printer: &p)
                 }
 
@@ -384,9 +379,6 @@ class MessageGenerator {
                     )
                 }
 
-                // Use the "ambitious" ranges because for visit because subranges with no
-                // intermixed fields can be merged to reduce the number of calls for
-                // extension visitation.
                 var ranges = descriptor._ambitiousExtensionRanges.makeIterator()
                 var nextRange = ranges.next()
                 for f in fieldsSortedByNumber {
@@ -414,7 +406,7 @@ class MessageGenerator {
         p.print("\(visibility)static func ==(lhs: \(swiftFullName), rhs: \(swiftFullName)) -> Bool {")
         p.withIndentation { p in
             var compareFields = true
-            if let storage = storage {
+            if let storage {
                 p.print("if lhs._storage !== rhs._storage {")
                 p.indent()
                 p.print("let storagesAreEqual: Bool = ", newlines: false)
@@ -451,21 +443,10 @@ class MessageGenerator {
         p.print("}")
     }
 
-    /// Generates the `isInitialized` property for the message, if needed.
-    ///
-    /// This may generate nothing, if the `isInitialized` property is not
-    /// needed.
-    ///
-    /// - Parameter printer: The code printer.
     private func generateIsInitialized(printer p: inout CodePrinter) {
 
         var fieldCheckPrinter = CodePrinter(addNewlines: true)
 
-        // The check is done in two passes, so a missing required field can fail
-        // faster without recursing through the message fields to ensure they are
-        // initialized.
-
-        // Ensure required fields are set.
         for f in fields {
             f.generateRequiredFieldCheck(printer: &fieldCheckPrinter)
         }
@@ -477,7 +458,6 @@ class MessageGenerator {
         let generatedChecks = !fieldCheckPrinter.isEmpty
 
         if !isExtensible && !generatedChecks {
-            // No need to generate isInitialized.
             return
         }
 
@@ -501,23 +481,6 @@ class MessageGenerator {
         )
     }
 
-    /// Executes the given closure, wrapping the code that it prints in a call
-    /// to `withExtendedLifetime` for the storage object if the message uses
-    /// one.
-    ///
-    /// - Parameter p: The code printer.
-    /// - Parameter canThrow: Indicates whether the code that will be printed
-    ///   inside the block can throw; if so, the printed call to
-    ///   `withExtendedLifetime` will be preceded by `try`.
-    /// - Parameter returns: Indicates whether the code that will be printed
-    ///   inside the block returns a value; if so, the printed call to
-    ///   `withExtendedLifetime` will be preceded by `return`.
-    /// - Parameter capturedVariable: The name of another variable (which is
-    ///   assumed to be the same type as `self`) whose storage should also be
-    ///   captured (used for equality testing, where two messages are operated
-    ///   on simultaneously).
-    /// - Parameter body: A closure that takes the code printer as its sole
-    ///   `inout` argument.
     private func generateWithLifetimeExtension(
         printer p: inout CodePrinter,
         throws canThrow: Bool = false,
@@ -530,15 +493,13 @@ class MessageGenerator {
             let prefixKeywords = "\(returns ? "return " : "")\(canThrow ? "try " : "")"
 
             let selfQualifier: String
-            if let qualifier = qualifier {
+            if let qualifier {
                 selfQualifier = "\(qualifier)."
             } else {
                 selfQualifier = ""
             }
 
-            if let capturedVariable = capturedVariable {
-                // withExtendedLifetime can only pass a single argument,
-                // so we have to build and deconstruct a tuple in this case:
+            if let capturedVariable {
                 let actualArgs = "(\(selfQualifier)_storage, \(capturedVariable)._storage)"
                 let formalArgs = "(_args: (_StorageClass, _StorageClass))"
                 p.print("\(prefixKeywords)withExtendedLifetime(\(actualArgs)) { \(formalArgs) in")
@@ -546,7 +507,6 @@ class MessageGenerator {
                 p.print("let _storage = _args.0")
                 p.print("let \(capturedVariable)_storage = _args.1")
             } else {
-                // Single argument can be passed directly:
                 p.print(
                     "\(prefixKeywords)withExtendedLifetime(\(selfQualifier)_storage) { (_storage: _StorageClass) in"
                 )
@@ -563,23 +523,7 @@ class MessageGenerator {
     }
 }
 
-private struct MessageFieldFactory {
-    private let generatorOptions: GeneratorOptions
-    private let namer: SwiftProtobufNamer
-    private let useHeapStorage: Bool
-    private let oneofs: [OneofGenerator]
-
-    init(
-        generatorOptions: GeneratorOptions,
-        namer: SwiftProtobufNamer,
-        useHeapStorage: Bool,
-        oneofGenerators: [OneofGenerator]
-    ) {
-        self.generatorOptions = generatorOptions
-        self.namer = namer
-        self.useHeapStorage = useHeapStorage
-        oneofs = oneofGenerators
-    }
+extension MessageFieldFactory {
 
     func make(forFieldDescriptor field: FieldDescriptor) -> any FieldGenerator {
         guard field.realContainingOneof == nil else {

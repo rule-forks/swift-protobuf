@@ -7,11 +7,9 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
-///
-/// This code mostly handles the complex mapping between proto types and
-/// the types provided by the Swift Protobuf Runtime.
-///
-// -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
@@ -32,20 +30,6 @@ class MessageFieldGenerator: FieldGeneratorBase, FieldGenerator {
     private let swiftDefaultValue: String
     private let traitsType: String
     private let comments: String
-
-    private var isMap: Bool { fieldDescriptor.isMap }
-    private var isPacked: Bool { fieldDescriptor.isPacked }
-
-    // Note: this could still be a map (since those are repeated message fields
-    private var isRepeated: Bool { fieldDescriptor.isRepeated }
-    private var isGroupOrMessage: Bool {
-        switch fieldDescriptor.type {
-        case .group, .message:
-            return true
-        default:
-            return false
-        }
-    }
 
     init(
         descriptor: FieldDescriptor,
@@ -83,13 +67,29 @@ class MessageFieldGenerator: FieldGeneratorBase, FieldGenerator {
 
         super.init(descriptor: descriptor)
     }
+}
+
+extension MessageFieldGenerator {
+
+    private var isMap: Bool { fieldDescriptor.isMap }
+    private var isPacked: Bool { fieldDescriptor.isPacked }
+
+    private var isRepeated: Bool { fieldDescriptor.isRepeated }
+    private var isGroupOrMessage: Bool {
+        switch fieldDescriptor.type {
+        case .group, .message:
+            return true
+
+        default:
+            return false
+        }
+    }
 
     func generateStorage(printer p: inout CodePrinter) {
         let defaultValue = hasFieldPresence ? "nil" : swiftDefaultValue
         if usesHeapStorage {
             p.print("var \(underscoreSwiftName): \(swiftStorageType) = \(defaultValue)")
         } else {
-            // If this field has field presence, the there is a private storage variable.
             if hasFieldPresence {
                 p.print("fileprivate var \(underscoreSwiftName): \(swiftStorageType) = \(defaultValue)")
             }
@@ -162,7 +162,7 @@ class MessageFieldGenerator: FieldGeneratorBase, FieldGenerator {
     func generateIsInitializedCheck(printer p: inout CodePrinter) {
         guard isGroupOrMessage && fieldDescriptor.messageType!.containsRequiredFields() else { return }
 
-        if isRepeated {  // Map or Array
+        if isRepeated {
             p.print(
                 "if !\(namer.swiftProtobufModulePrefix)Internal.areAllInitialized(\(storedProperty)) {return false}"
             )
@@ -206,26 +206,19 @@ class MessageFieldGenerator: FieldGeneratorBase, FieldGenerator {
 
         var usesLocals = false
         let conditional: String
-        if isRepeated {  // Also covers maps
+        if isRepeated {
             conditional = "!\(varName).isEmpty"
         } else if hasFieldPresence {
             conditional = "let v = \(storedProperty)"
             usesLocals = true
         } else {
-            // At this point, the fields would be a primitive type, and should only
-            // be visted if it is the non default value.
             switch fieldDescriptor.type {
             case .string, .bytes:
                 conditional = "!\(varName).isEmpty"
+
             case .float, .double:
-                // https://protobuf.dev/programming-guides/proto3/#default ends with:
-                //    If a float or double value is set to +0 it will not be serialized,
-                //    but -0 is considered distinct and will be serialized.
-                // Editions still ensures that implicit presence doesn't get a default
-                // value so the hardcoded zero here is safe and mirrors the upstream
-                // C++ generator:
-                // https://github.com/protocolbuffers/protobuf/blob/1b06cefe337f73ca8c78c855c02f15caf6210c9b/src/google/protobuf/compiler/cpp/message.cc#L204-L209
                 conditional = "\(varName).bitPattern != 0"
+
             default:
                 conditional = "\(varName) != \(swiftDefaultValue)"
             }

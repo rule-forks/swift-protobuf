@@ -12,24 +12,17 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-/// A base for Visitors that only expects a subset of things to called.
 internal protocol SelectiveVisitor: Visitor {
-    // Adds nothing.
 }
 
-/// Default impls for everything so things using this only have to write the
-/// methods they expect.  Asserts to catch developer errors, but becomes
-/// nothing in release to keep code size small.
-///
-/// NOTE: This is an impl for *everything*. This means the default impls
-/// provided by Visitor to bridge packed->repeated, repeated->singular, etc
-/// won't kick in.
 extension SelectiveVisitor {
     internal mutating func visitSingularFloatField(value: Float, fieldNumber: Int) throws {
         assert(false)

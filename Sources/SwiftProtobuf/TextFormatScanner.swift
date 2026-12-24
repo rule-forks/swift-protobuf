@@ -7,15 +7,17 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Test format decoding engine.
 ///
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
 private let asciiBell = UInt8(7)
@@ -81,9 +83,6 @@ private let asciiLowerY = UInt8(ascii: "y")
 private let asciiLowerZ = UInt8(ascii: "z")
 private let asciiUpperZ = UInt8(ascii: "Z")
 
-// https://protobuf.dev/programming-guides/proto2/#assigning
-// Fields can be between 1 and 536,870,911. So we can stop parsing
-// a raw number if we go over this (it also avoid rollover).
 private let maxFieldNumLength: Int = 9
 
 private func fromHexDigit(_ c: UInt8) -> UInt8? {
@@ -106,13 +105,8 @@ private func uint32FromHexDigit(_ c: UInt8) -> UInt32? {
     return UInt32(u8)
 }
 
-// Protobuf Text encoding assumes that you're working directly
-// in UTF-8.  So this implementation converts the string to UTF8,
-// then decodes it into a sequence of bytes, then converts
-// it back into a string.
 private func decodeString(_ s: String) -> String? {
 
-    // Helper to read 4 hex digits as a UInt32
     func read4HexDigits(_ i: inout String.UTF8View.Iterator) -> UInt32? {
         if let digit1 = i.next(),
             let d1 = uint32FromHexDigit(digit1),
@@ -132,126 +126,124 @@ private func decodeString(_ s: String) -> String? {
     var bytes = s.utf8.makeIterator()
     while let byte = bytes.next() {
         switch byte {
-        case asciiBackslash:  // backslash
-            if let escaped = bytes.next() {
-                switch escaped {
-                case asciiZero...asciiSeven:  // 0...7
-                    // C standard allows 1, 2, or 3 octal digits.
-                    let savedPosition = bytes
-                    let digit1 = escaped
-                    let digit1Value = digit1 - asciiZero
-                    if let digit2 = bytes.next(),
-                        digit2 >= asciiZero && digit2 <= asciiSeven
-                    {
-                        let digit2Value = digit2 - asciiZero
-                        let innerSavedPosition = bytes
-                        if let digit3 = bytes.next(),
-                            digit3 >= asciiZero && digit3 <= asciiSeven
-                        {
-                            let digit3Value = digit3 - asciiZero
-                            // The max octal digit is actually \377, but looking at the C++
-                            // protobuf code in strutil.cc:UnescapeCEscapeSequences(), it
-                            // decodes with rollover, so just duplicate that behavior for
-                            // consistency between languages.
-                            let n = digit1Value &* 64 &+ digit2Value &* 8 &+ digit3Value
-                            out.append(n)
-                        } else {
-                            let n = digit1Value * 8 + digit2Value
-                            out.append(n)
-                            bytes = innerSavedPosition
-                        }
-                    } else {
-                        let n = digit1Value
-                        out.append(n)
-                        bytes = savedPosition
-                    }
-                case asciiLowerU, asciiUpperU:  // "u"
-                    // \u - 4 hex digits, \U 8 hex digits:
-                    guard let first = read4HexDigits(&bytes) else { return nil }
-                    var codePoint = first
-                    if escaped == asciiUpperU {
-                        guard let second = read4HexDigits(&bytes) else { return nil }
-                        codePoint = (codePoint << 16) + second
-                    }
-                    switch codePoint {
-                    case 0...0x7f:
-                        // 1 byte encoding
-                        out.append(UInt8(truncatingIfNeeded: codePoint))
-                    case 0x80...0x7ff:
-                        // 2 byte encoding
-                        out.append(0xC0 + UInt8(truncatingIfNeeded: codePoint >> 6))
-                        out.append(0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F))
-                    case 0x800...0xffff:
-                        // 3 byte encoding
-                        out.append(0xE0 + UInt8(truncatingIfNeeded: codePoint >> 12))
-                        out.append(0x80 + UInt8(truncatingIfNeeded: (codePoint >> 6) & 0x3F))
-                        out.append(0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F))
-                    case 0x10000...0x10FFFF:
-                        // 4 byte encoding
-                        out.append(0xF0 + UInt8(truncatingIfNeeded: codePoint >> 18))
-                        out.append(0x80 + UInt8(truncatingIfNeeded: (codePoint >> 12) & 0x3F))
-                        out.append(0x80 + UInt8(truncatingIfNeeded: (codePoint >> 6) & 0x3F))
-                        out.append(0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F))
-                    default:
-                        return nil
-                    }
-                case asciiLowerX:  // "x"
-                    // Unlike C/C++, protobuf only allows 1 or 2 digits here:
-                    if let byte = bytes.next(), let digit = fromHexDigit(byte) {
-                        var n = digit
-                        let savedPosition = bytes
-                        if let byte = bytes.next(), let digit = fromHexDigit(byte) {
-                            n = n &* 16 + digit
-                        } else {
-                            // No second digit; reset the iterator
-                            bytes = savedPosition
-                        }
-                        out.append(n)
-                    } else {
-                        return nil  // Hex escape must have at least 1 digit
-                    }
-                case asciiLowerA:  // \a
-                    out.append(asciiBell)
-                case asciiLowerB:  // \b
-                    out.append(asciiBackspace)
-                case asciiLowerF:  // \f
-                    out.append(asciiFormFeed)
-                case asciiLowerN:  // \n
-                    out.append(asciiNewLine)
-                case asciiLowerR:  // \r
-                    out.append(asciiCarriageReturn)
-                case asciiLowerT:  // \t
-                    out.append(asciiTab)
-                case asciiLowerV:  // \v
-                    out.append(asciiVerticalTab)
-                case asciiDoubleQuote,
-                    asciiSingleQuote,
-                    asciiQuestionMark,
-                    asciiBackslash:  // " ' ? \
-                    out.append(escaped)
-                default:
-                    return nil  // Unrecognized escape
-                }
-            } else {
-                return nil  // Input ends with backslash
+        case asciiBackslash:
+            guard let escaped = bytes.next() else {
+                return nil
             }
+            switch escaped {
+            case asciiZero...asciiSeven:
+                let savedPosition = bytes
+                let digit1 = escaped
+                let digit1Value = digit1 - asciiZero
+                if let digit2 = bytes.next(),
+                    digit2 >= asciiZero && digit2 <= asciiSeven
+                {
+                    let digit2Value = digit2 - asciiZero
+                    let innerSavedPosition = bytes
+                    if let digit3 = bytes.next(),
+                        digit3 >= asciiZero && digit3 <= asciiSeven
+                    {
+                        let digit3Value = digit3 - asciiZero
+                        let n = digit1Value &* 64 &+ digit2Value &* 8 &+ digit3Value
+                        out.append(n)
+                    } else {
+                        let n = digit1Value * 8 + digit2Value
+                        out.append(n)
+                        bytes = innerSavedPosition
+                    }
+                } else {
+                    let n = digit1Value
+                    out.append(n)
+                    bytes = savedPosition
+                }
+
+            case asciiLowerU, asciiUpperU:
+                guard let first = read4HexDigits(&bytes) else { return nil }
+                var codePoint = first
+                if escaped == asciiUpperU {
+                    guard let second = read4HexDigits(&bytes) else { return nil }
+                    codePoint = (codePoint << 16) + second
+                }
+                switch codePoint {
+                case 0...0x7f:
+                    out.append(UInt8(truncatingIfNeeded: codePoint))
+
+                case 0x80...0x7ff:
+                    out.append(0xC0 + UInt8(truncatingIfNeeded: codePoint >> 6))
+                    out.append(0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F))
+
+                case 0x800...0xffff:
+                    out.append(0xE0 + UInt8(truncatingIfNeeded: codePoint >> 12))
+                    out.append(0x80 + UInt8(truncatingIfNeeded: (codePoint >> 6) & 0x3F))
+                    out.append(0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F))
+
+                case 0x10000...0x10FFFF:
+                    out.append(0xF0 + UInt8(truncatingIfNeeded: codePoint >> 18))
+                    out.append(0x80 + UInt8(truncatingIfNeeded: (codePoint >> 12) & 0x3F))
+                    out.append(0x80 + UInt8(truncatingIfNeeded: (codePoint >> 6) & 0x3F))
+                    out.append(0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F))
+
+                default:
+                    return nil
+                }
+
+            case asciiLowerX:
+                guard let byte = bytes.next(), let digit = fromHexDigit(byte) else {
+                    return nil
+                }
+                var n = digit
+                let savedPosition = bytes
+                if let byte = bytes.next(), let digit = fromHexDigit(byte) {
+                    n = n &* 16 + digit
+                } else {
+                    bytes = savedPosition
+                }
+                out.append(n)
+
+            case asciiLowerA:
+                out.append(asciiBell)
+
+            case asciiLowerB:
+                out.append(asciiBackspace)
+
+            case asciiLowerF:
+                out.append(asciiFormFeed)
+
+            case asciiLowerN:
+                out.append(asciiNewLine)
+
+            case asciiLowerR:
+                out.append(asciiCarriageReturn)
+
+            case asciiLowerT:
+                out.append(asciiTab)
+
+            case asciiLowerV:
+                out.append(asciiVerticalTab)
+
+            case asciiDoubleQuote,
+                asciiSingleQuote,
+                asciiQuestionMark,
+                asciiBackslash:
+                out.append(escaped)
+
+            default:
+                return nil
+            }
+
         default:
             out.append(byte)
         }
     }
-    // There has got to be an easier way to convert a [UInt8] into a String.
     return out.withUnsafeBufferPointer { ptr in
-        if let addr = ptr.baseAddress {
-            return utf8ToString(bytes: addr, count: ptr.count)
-        } else {
+        guard let addr = ptr.baseAddress else {
             return String()
         }
+        return unsafe utf8ToString(bytes: addr, count: ptr.count)
     }
 }
 
-///
-/// TextFormatScanner has no public members.
-///
+@safe
 internal struct TextFormatScanner {
     internal let extensions: (any ExtensionMap)?
     private var p: UnsafeRawPointer
@@ -261,7 +253,7 @@ internal struct TextFormatScanner {
     internal let options: TextFormatDecodingOptions
     internal var recursionBudget: Int
 
-    internal var complete: Bool { p == end }
+    internal var complete: Bool { unsafe p == end }
 
     internal init(
         utf8Pointer: UnsafeRawPointer,
@@ -269,12 +261,10 @@ internal struct TextFormatScanner {
         options: TextFormatDecodingOptions,
         extensions: (any ExtensionMap)? = nil
     ) {
-        p = utf8Pointer
-        end = p + count
+        unsafe p = unsafe utf8Pointer
+        unsafe end = unsafe p + count
         self.extensions = extensions
         self.options = options
-        // Since the root message doesn't start with a `skipObjectStart`, the
-        // budget starts with one less depth to cover that top message.
         recursionBudget = options.messageDepthLimit - 1
         skipWhitespace()
     }
@@ -288,170 +278,158 @@ internal struct TextFormatScanner {
 
     private mutating func decrementRecursionDepth() {
         recursionBudget += 1
-        // This should never happen, if it does, something is probably
-        // corrupting memory, and simply throwing doesn't make much sense.
         if recursionBudget > options.messageDepthLimit {
             fatalError("Somehow TextFormatDecoding unwound more objects than it started")
         }
     }
 
-    /// Skip whitespace
-    ///
-    /// https://protobuf.dev/reference/protobuf/textformat-spec/#whitespace
     private mutating func skipWhitespace() {
-        while p != end {
-            let u = p[0]
+        while unsafe p != end {
+            let u = unsafe p[0]
             switch u {
             case asciiSpace,
-                asciiTab,  // 9
-                asciiNewLine,  // 10
-                asciiVerticalTab,  // 11
-                asciiFormFeed,  // 12
-                asciiCarriageReturn:  // 13
-                p += 1
-            case asciiHash:  // # comment
-                p += 1
-                while p != end {
-                    // Skip until end of line
-                    let c = p[0]
-                    p += 1
-                    // NOTE: The support for asciiCarriageReturn (13) to end the comment is not
-                    // actually to spec.
+                asciiTab,
+                asciiNewLine,
+                asciiVerticalTab,
+                asciiFormFeed,
+                asciiCarriageReturn:
+                unsafe p += 1
+
+            case asciiHash:
+                unsafe p += 1
+                while unsafe p != end {
+                    let c = unsafe p[0]
+                    unsafe p += 1
                     if c == asciiNewLine || c == asciiCarriageReturn {
                         break
                     }
                 }
+
             default:
                 return
             }
         }
     }
 
-    /// Return a buffer containing the raw UTF8 for an identifier.
-    /// Assumes that you already know the current byte is a valid
-    /// start of identifier.
     private mutating func parseUTF8Identifier() -> UnsafeRawBufferPointer {
-        let start = p
-        loop: while p != end {
-            let c = p[0]
+        let start = unsafe p
+        loop: while unsafe p != end {
+            let c = unsafe p[0]
             switch c {
             case asciiLowerA...asciiLowerZ,
                 asciiUpperA...asciiUpperZ,
                 asciiZero...asciiNine,
                 asciiUnderscore:
-                p += 1
+                unsafe p += 1
+
             default:
                 break loop
             }
         }
-        let s = UnsafeRawBufferPointer(start: start, count: p - start)
+        let s = unsafe UnsafeRawBufferPointer(start: start, count: p - start)
         skipWhitespace()
-        return s
+        return unsafe s
     }
 
-    /// Return a String containing the next identifier.
     private mutating func parseIdentifier() -> String {
-        let buff = parseUTF8Identifier()
-        let s = utf8ToString(bytes: buff.baseAddress!, count: buff.count)
-        // Force-unwrap is OK:  we never have invalid UTF8 at this point.
-        return s!
+        let buff = unsafe parseUTF8Identifier()
+        return unsafe String(decoding: buff, as: UTF8.self)
     }
 
-    /// Scan a string that encodes a byte field, return a count of
-    /// the number of bytes that should be decoded from it
     private mutating func validateAndCountBytesFromString(terminator: UInt8, sawBackslash: inout Bool) throws -> Int {
         var count = 0
-        let start = p
+        let start = unsafe p
         sawBackslash = false
-        while p != end {
-            let byte = p[0]
-            p += 1
+        while unsafe p != end {
+            let byte = unsafe p[0]
+            unsafe p += 1
             if byte == terminator {
-                p = start
+                unsafe p = unsafe start
                 return count
             }
             switch byte {
             case asciiNewLine, asciiCarriageReturn:
-                // Can't have a newline in the middle of a bytes string.
                 throw TextFormatDecodingError.malformedText
-            case asciiBackslash:  //  "\\"
+
+            case asciiBackslash:
                 sawBackslash = true
-                if p != end {
-                    let escaped = p[0]
-                    p += 1
+                if unsafe p != end {
+                    let escaped = unsafe p[0]
+                    unsafe p += 1
                     switch escaped {
-                    case asciiZero...asciiSeven:  // '0'...'7'
-                        // C standard allows 1, 2, or 3 octal digits.
-                        if p != end, p[0] >= asciiZero, p[0] <= asciiSeven {
-                            p += 1
-                            if p != end, p[0] >= asciiZero, p[0] <= asciiSeven {
+                    case asciiZero...asciiSeven:
+                        if unsafe p != end, unsafe p[0] >= asciiZero, unsafe p[0] <= asciiSeven {
+                            unsafe p += 1
+                            if unsafe p != end, unsafe p[0] >= asciiZero, unsafe p[0] <= asciiSeven {
                                 if escaped > asciiThree {
-                                    // Out of range octal: three digits and first digit is greater than 3
                                     throw TextFormatDecodingError.malformedText
                                 }
-                                p += 1
+                                unsafe p += 1
                             }
                         }
                         count += 1
-                    case asciiLowerU, asciiUpperU:  // 'u' or 'U' unicode escape
+
+                    case asciiLowerU, asciiUpperU:
                         let numDigits = (escaped == asciiLowerU) ? 4 : 8
-                        guard (end - p) >= numDigits else {
-                            throw TextFormatDecodingError.malformedText  // unicode escape must 4/8 digits
+                        guard unsafe (end - p) >= numDigits else {
+                            throw TextFormatDecodingError.malformedText
                         }
                         var codePoint: UInt32 = 0
                         for i in 0..<numDigits {
-                            if let digit = uint32FromHexDigit(p[i]) {
-                                codePoint = (codePoint << 4) + digit
-                            } else {
-                                throw TextFormatDecodingError.malformedText  // wasn't a hex digit
+                            guard let digit = unsafe uint32FromHexDigit(p[i]) else {
+                                throw TextFormatDecodingError.malformedText
                             }
+                            codePoint = (codePoint << 4) + digit
                         }
-                        p += numDigits
+                        unsafe p += numDigits
                         switch codePoint {
                         case 0...0x7f:
-                            // 1 byte encoding
                             count += 1
+
                         case 0x80...0x7ff:
-                            // 2 byte encoding
                             count += 2
+
                         case 0xD800...0xDFFF:
-                            // Surrogate pair (low or high), shouldn't get a unicode literal of those.
                             throw TextFormatDecodingError.malformedText
+
                         case 0x800...0xffff:
-                            // 3 byte encoding
                             count += 3
+
                         case 0x10000...0x10FFFF:
-                            // 4 byte encoding
                             count += 4
+
                         default:
-                            throw TextFormatDecodingError.malformedText  // Isn't a valid unicode character
+                            throw TextFormatDecodingError.malformedText
                         }
-                    case asciiLowerX:  // 'x' hexadecimal escape
-                        if p != end && fromHexDigit(p[0]) != nil {
-                            p += 1
-                            if p != end && fromHexDigit(p[0]) != nil {
-                                p += 1
-                            }
-                        } else {
-                            throw TextFormatDecodingError.malformedText  // Hex escape must have at least 1 digit
+
+                    case asciiLowerX:
+                        guard unsafe p != end && fromHexDigit(p[0]) != nil else {
+                            throw TextFormatDecodingError.malformedText
+                        }
+                        unsafe p += 1
+                        if unsafe p != end && fromHexDigit(p[0]) != nil {
+                            unsafe p += 1
                         }
                         count += 1
-                    case asciiLowerA,  // \a ("alert")
-                        asciiLowerB,  // \b
-                        asciiLowerF,  // \f
-                        asciiLowerN,  // \n
-                        asciiLowerR,  // \r
-                        asciiLowerT,  // \t
-                        asciiLowerV,  // \v
-                        asciiSingleQuote,  // \'
-                        asciiDoubleQuote,  // \"
-                        asciiQuestionMark,  // \?
-                        asciiBackslash:  // \\
+
+                    case asciiLowerA,
+                        asciiLowerB,
+                        asciiLowerF,
+                        asciiLowerN,
+                        asciiLowerR,
+                        asciiLowerT,
+                        asciiLowerV,
+                        asciiSingleQuote,
+                        asciiDoubleQuote,
+                        asciiQuestionMark,
+                        asciiBackslash:
                         count += 1
+
                     default:
-                        throw TextFormatDecodingError.malformedText  // Unrecognized escape
+                        throw TextFormatDecodingError.malformedText
                     }
                 }
+
             default:
                 count += 1
             }
@@ -459,165 +437,161 @@ internal struct TextFormatScanner {
         throw TextFormatDecodingError.malformedText
     }
 
-    /// Protobuf Text format uses C ASCII conventions for
-    /// encoding byte sequences, including the use of octal
-    /// and hexadecimal escapes.
-    ///
-    /// Assumes that validateAndCountBytesFromString() has already
-    /// verified the correctness.  So we get to avoid error checks here.
     private mutating func parseBytesFromString(terminator: UInt8, into data: inout Data) {
-        data.withUnsafeMutableBytes {
+        unsafe data.withUnsafeMutableBytes {
             (body: UnsafeMutableRawBufferPointer) in
             if var out = body.baseAddress, body.count > 0 {
-                while p[0] != terminator {
-                    let byte = p[0]
-                    p += 1
+                while unsafe p[0] != terminator {
+                    let byte = unsafe p[0]
+                    unsafe p += 1
                     switch byte {
-                    case asciiBackslash:  //  "\\"
-                        let escaped = p[0]
-                        p += 1
+                    case asciiBackslash:
+                        let escaped = unsafe p[0]
+                        unsafe p += 1
                         switch escaped {
-                        case asciiZero...asciiSeven:  // '0'...'7'
-                            // C standard allows 1, 2, or 3 octal digits.
+                        case asciiZero...asciiSeven:
                             let digit1Value = escaped - asciiZero
-                            let digit2 = p[0]
+                            let digit2 = unsafe p[0]
                             if digit2 >= asciiZero, digit2 <= asciiSeven {
-                                p += 1
+                                unsafe p += 1
                                 let digit2Value = digit2 - asciiZero
-                                let digit3 = p[0]
+                                let digit3 = unsafe p[0]
                                 if digit3 >= asciiZero, digit3 <= asciiSeven {
-                                    p += 1
+                                    unsafe p += 1
                                     let digit3Value = digit3 - asciiZero
-                                    out[0] = digit1Value &* 64 + digit2Value * 8 + digit3Value
-                                    out += 1
+                                    unsafe out[0] = digit1Value &* 64 + digit2Value * 8 + digit3Value
+                                    unsafe out += 1
                                 } else {
-                                    out[0] = digit1Value * 8 + digit2Value
-                                    out += 1
+                                    unsafe out[0] = digit1Value * 8 + digit2Value
+                                    unsafe out += 1
                                 }
                             } else {
-                                out[0] = digit1Value
-                                out += 1
+                                unsafe out[0] = digit1Value
+                                unsafe out += 1
                             }
+
                         case asciiLowerU, asciiUpperU:
                             let numDigits = (escaped == asciiLowerU) ? 4 : 8
                             var codePoint: UInt32 = 0
                             for i in 0..<numDigits {
-                                codePoint = (codePoint << 4) + uint32FromHexDigit(p[i])!
+                                guard let digit = unsafe uint32FromHexDigit(p[i]) else { preconditionFailure("the escape was validated") }
+                                codePoint = (codePoint << 4) + digit
                             }
-                            p += numDigits
+                            unsafe p += numDigits
                             switch codePoint {
                             case 0...0x7f:
-                                // 1 byte encoding
-                                out[0] = UInt8(truncatingIfNeeded: codePoint)
-                                out += 1
+                                unsafe out[0] = UInt8(truncatingIfNeeded: codePoint)
+                                unsafe out += 1
+
                             case 0x80...0x7ff:
-                                // 2 byte encoding
-                                out[0] = 0xC0 + UInt8(truncatingIfNeeded: codePoint >> 6)
-                                out[1] = 0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F)
-                                out += 2
+                                unsafe out[0] = 0xC0 + UInt8(truncatingIfNeeded: codePoint >> 6)
+                                unsafe out[1] = 0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F)
+                                unsafe out += 2
+
                             case 0x800...0xffff:
-                                // 3 byte encoding
-                                out[0] = 0xE0 + UInt8(truncatingIfNeeded: codePoint >> 12)
-                                out[1] = 0x80 + UInt8(truncatingIfNeeded: (codePoint >> 6) & 0x3F)
-                                out[2] = 0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F)
-                                out += 3
+                                unsafe out[0] = 0xE0 + UInt8(truncatingIfNeeded: codePoint >> 12)
+                                unsafe out[1] = 0x80 + UInt8(truncatingIfNeeded: (codePoint >> 6) & 0x3F)
+                                unsafe out[2] = 0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F)
+                                unsafe out += 3
+
                             case 0x10000...0x10FFFF:
-                                // 4 byte encoding
-                                out[0] = 0xF0 + UInt8(truncatingIfNeeded: codePoint >> 18)
-                                out[1] = 0x80 + UInt8(truncatingIfNeeded: (codePoint >> 12) & 0x3F)
-                                out[2] = 0x80 + UInt8(truncatingIfNeeded: (codePoint >> 6) & 0x3F)
-                                out[3] = 0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F)
-                                out += 4
+                                unsafe out[0] = 0xF0 + UInt8(truncatingIfNeeded: codePoint >> 18)
+                                unsafe out[1] = 0x80 + UInt8(truncatingIfNeeded: (codePoint >> 12) & 0x3F)
+                                unsafe out[2] = 0x80 + UInt8(truncatingIfNeeded: (codePoint >> 6) & 0x3F)
+                                unsafe out[3] = 0x80 + UInt8(truncatingIfNeeded: codePoint & 0x3F)
+                                unsafe out += 4
+
                             default:
-                                preconditionFailure()  // Already validated, can't happen
+                                preconditionFailure()
                             }
-                        case asciiLowerX:  // 'x' hexadecimal escape
-                            // We already validated, so we know there's at least one digit:
-                            var n = fromHexDigit(p[0])!
-                            p += 1
-                            if let digit = fromHexDigit(p[0]) {
+
+                        case asciiLowerX:
+                            guard var n = unsafe fromHexDigit(p[0]) else { preconditionFailure("the escape was validated") }
+                            unsafe p += 1
+                            if let digit = unsafe fromHexDigit(p[0]) {
                                 n = n &* 16 &+ digit
-                                p += 1
+                                unsafe p += 1
                             }
-                            out[0] = n
-                            out += 1
-                        case asciiLowerA:  // \a ("alert")
-                            out[0] = asciiBell
-                            out += 1
-                        case asciiLowerB:  // \b
-                            out[0] = asciiBackspace
-                            out += 1
-                        case asciiLowerF:  // \f
-                            out[0] = asciiFormFeed
-                            out += 1
-                        case asciiLowerN:  // \n
-                            out[0] = asciiNewLine
-                            out += 1
-                        case asciiLowerR:  // \r
-                            out[0] = asciiCarriageReturn
-                            out += 1
-                        case asciiLowerT:  // \t
-                            out[0] = asciiTab
-                            out += 1
-                        case asciiLowerV:  // \v
-                            out[0] = asciiVerticalTab
-                            out += 1
+                            unsafe out[0] = n
+                            unsafe out += 1
+
+                        case asciiLowerA:
+                            unsafe out[0] = asciiBell
+                            unsafe out += 1
+
+                        case asciiLowerB:
+                            unsafe out[0] = asciiBackspace
+                            unsafe out += 1
+
+                        case asciiLowerF:
+                            unsafe out[0] = asciiFormFeed
+                            unsafe out += 1
+
+                        case asciiLowerN:
+                            unsafe out[0] = asciiNewLine
+                            unsafe out += 1
+
+                        case asciiLowerR:
+                            unsafe out[0] = asciiCarriageReturn
+                            unsafe out += 1
+
+                        case asciiLowerT:
+                            unsafe out[0] = asciiTab
+                            unsafe out += 1
+
+                        case asciiLowerV:
+                            unsafe out[0] = asciiVerticalTab
+                            unsafe out += 1
+
                         default:
-                            out[0] = escaped
-                            out += 1
+                            unsafe out[0] = escaped
+                            unsafe out += 1
                         }
+
                     default:
-                        out[0] = byte
-                        out += 1
+                        unsafe out[0] = byte
+                        unsafe out += 1
                     }
                 }
-                p += 1  // Consume terminator
+                unsafe p += 1
             }
         }
     }
 
-    /// Assumes the leading quote has already been consumed
     private mutating func parseStringSegment(terminator: UInt8) -> String? {
-        let start = p
+        let start = unsafe p
         var sawBackslash = false
-        while p != end {
-            let c = p[0]
+        while unsafe p != end {
+            let c = unsafe p[0]
             if c == terminator {
-                let s = utf8ToString(bytes: start, count: p - start)
-                p += 1
+                let s = unsafe utf8ToString(bytes: start, count: p - start)
+                unsafe p += 1
                 skipWhitespace()
-                if let s = s, sawBackslash {
-                    return decodeString(s)
-                } else {
+                guard let s, sawBackslash else {
                     return s
                 }
+                return decodeString(s)
             }
-            p += 1
-            if c == asciiBackslash {  //  \
-                if p == end {
+            unsafe p += 1
+            if c == asciiBackslash {
+                if unsafe p == end {
                     return nil
                 }
                 sawBackslash = true
-                p += 1
+                unsafe p += 1
             }
             if c == asciiNewLine || c == asciiCarriageReturn {
-                // Can't have a newline in the middle of a raw string.
                 return nil
             }
         }
-        return nil  // Unterminated quoted string
+        return nil
     }
 
-    /// A number can't run directly into an identifier or another digit; the
-    /// C++ tokenizer rejects "1foo" ("Need space between number and
-    /// identifier.") and "09" ("Numbers starting with leading zero must be
-    /// in octal."). Field numbers are valid keys here, so a leftover digit
-    /// would otherwise be read as the next field ("09: 2", "1.5f9: 2").
     private func isAlphanumericNext() -> Bool {
-        if p == end {
+        if unsafe p == end {
             return false
         }
-        let c = p[0]
+        let c = unsafe p[0]
         return (c >= asciiLowerA && c <= asciiLowerZ)
             || (c >= asciiUpperA && c <= asciiUpperZ)
             || (c >= asciiZero && c <= asciiNine)
@@ -625,86 +599,86 @@ internal struct TextFormatScanner {
     }
 
     internal mutating func nextUInt() throws -> UInt64 {
-        if p == end {
+        if unsafe p == end {
             throw TextFormatDecodingError.malformedNumber
         }
-        let c = p[0]
-        p += 1
-        if c == asciiZero {  // leading '0' precedes octal or hex
-            if p == end {
-                // The TextFormat ended with a field value of zero.
+        let c = unsafe p[0]
+        unsafe p += 1
+        if c == asciiZero {
+            if unsafe p == end {
                 return 0
             }
-            if p[0] == asciiLowerX {  // 'x' => hex
-                p += 1
-                let digitsStart = p
+            guard unsafe p[0] == asciiLowerX else {
                 var n: UInt64 = 0
-                while p != end {
-                    let digit = p[0]
-                    let val: UInt64
-                    switch digit {
-                    case asciiZero...asciiNine:  // 0...9
-                        val = UInt64(digit - asciiZero)
-                    case asciiLowerA...asciiLowerF:  // a...f
-                        val = UInt64(digit - asciiLowerA + 10)
-                    case asciiUpperA...asciiUpperF:
-                        val = UInt64(digit - asciiUpperA + 10)
-                    default:
-                        if p == digitsStart || isAlphanumericNext() {
-                            throw TextFormatDecodingError.malformedNumber
-                        }
-                        skipWhitespace()
-                        return n
-                    }
-                    if n > UInt64.max / 16 {
-                        throw TextFormatDecodingError.malformedNumber
-                    }
-                    p += 1
-                    n = n * 16 + val
-                }
-                if p == digitsStart {
-                    // "0x" must be followed by at least one hex digit.
-                    throw TextFormatDecodingError.malformedNumber
-                }
-                skipWhitespace()
-                return n
-            } else {  // octal
-                var n: UInt64 = 0
-                while p != end {
-                    let digit = p[0]
+                while unsafe p != end {
+                    let digit = unsafe p[0]
                     if digit < asciiZero || digit > asciiSeven {
                         if isAlphanumericNext() {
                             throw TextFormatDecodingError.malformedNumber
                         }
                         skipWhitespace()
-                        return n  // not octal digit
+                        return n
                     }
                     let val = UInt64(digit - asciiZero)
                     if n > UInt64.max / 8 {
                         throw TextFormatDecodingError.malformedNumber
                     }
-                    p += 1
+                    unsafe p += 1
                     n = n * 8 + val
                 }
                 skipWhitespace()
                 return n
             }
-        } else if c > asciiZero && c <= asciiNine {  // 1...9
+            unsafe p += 1
+            let digitsStart = unsafe p
+            var n: UInt64 = 0
+            while unsafe p != end {
+                let digit = unsafe p[0]
+                let val: UInt64
+                switch digit {
+                case asciiZero...asciiNine:
+                    val = UInt64(digit - asciiZero)
+
+                case asciiLowerA...asciiLowerF:
+                    val = UInt64(digit - asciiLowerA + 10)
+
+                case asciiUpperA...asciiUpperF:
+                    val = UInt64(digit - asciiUpperA + 10)
+
+                default:
+                    if unsafe p == digitsStart || isAlphanumericNext() {
+                        throw TextFormatDecodingError.malformedNumber
+                    }
+                    skipWhitespace()
+                    return n
+                }
+                if n > UInt64.max / 16 {
+                    throw TextFormatDecodingError.malformedNumber
+                }
+                unsafe p += 1
+                n = n * 16 + val
+            }
+            if unsafe p == digitsStart {
+                throw TextFormatDecodingError.malformedNumber
+            }
+            skipWhitespace()
+            return n
+        } else if c > asciiZero && c <= asciiNine {
             var n = UInt64(c - asciiZero)
-            while p != end {
-                let digit = p[0]
+            while unsafe p != end {
+                let digit = unsafe p[0]
                 if digit < asciiZero || digit > asciiNine {
                     if isAlphanumericNext() {
                         throw TextFormatDecodingError.malformedNumber
                     }
                     skipWhitespace()
-                    return n  // not a digit
+                    return n
                 }
                 let val = UInt64(digit - asciiZero)
                 if n > UInt64.max / 10 || n * 10 > UInt64.max - val {
                     throw TextFormatDecodingError.malformedNumber
                 }
-                p += 1
+                unsafe p += 1
                 n = n * 10 + val
             }
             skipWhitespace()
@@ -714,113 +688,99 @@ internal struct TextFormatScanner {
     }
 
     internal mutating func nextSInt() throws -> Int64 {
-        if p == end {
+        if unsafe p == end {
             throw TextFormatDecodingError.malformedNumber
         }
-        let c = p[0]
-        if c == asciiMinus {  // -
-            p += 1
-            if p == end {
-                throw TextFormatDecodingError.malformedNumber
-            }
-            // character after '-' must be digit
-            let digit = p[0]
-            if digit < asciiZero || digit > asciiNine {
-                throw TextFormatDecodingError.malformedNumber
-            }
-            let n = try nextUInt()
-            let limit: UInt64 = 0x8000_0000_0000_0000  // -Int64.min
-            if n >= limit {
-                if n > limit {
-                    // Too large negative number
-                    throw TextFormatDecodingError.malformedNumber
-                } else {
-                    return Int64.min  // Special case for Int64.min
-                }
-            }
-            return -Int64(bitPattern: n)
-        } else {
+        let c = unsafe p[0]
+        guard c == asciiMinus else {
             let n = try nextUInt()
             if n > UInt64(bitPattern: Int64.max) {
                 throw TextFormatDecodingError.malformedNumber
             }
             return Int64(bitPattern: n)
         }
+        unsafe p += 1
+        if unsafe p == end {
+            throw TextFormatDecodingError.malformedNumber
+        }
+        let digit = unsafe p[0]
+        if digit < asciiZero || digit > asciiNine {
+            throw TextFormatDecodingError.malformedNumber
+        }
+        let n = try nextUInt()
+        let limit: UInt64 = 0x8000_0000_0000_0000
+        if n >= limit {
+            guard n > limit else {
+                return Int64.min
+            }
+            throw TextFormatDecodingError.malformedNumber
+        }
+        return -Int64(bitPattern: n)
     }
 
     internal mutating func nextStringValue() throws -> String {
         var result: String
         skipWhitespace()
-        if p == end {
+        if unsafe p == end {
             throw TextFormatDecodingError.malformedText
         }
-        let c = p[0]
+        let c = unsafe p[0]
         if c != asciiSingleQuote && c != asciiDoubleQuote {
             throw TextFormatDecodingError.malformedText
         }
-        p += 1
-        if let s = parseStringSegment(terminator: c) {
-            result = s
-        } else {
+        unsafe p += 1
+        guard let s = parseStringSegment(terminator: c) else {
             throw TextFormatDecodingError.malformedText
         }
+        result = s
 
         while true {
-            if p == end {
+            if unsafe p == end {
                 return result
             }
-            let c = p[0]
+            let c = unsafe p[0]
             if c != asciiSingleQuote && c != asciiDoubleQuote {
                 return result
             }
-            p += 1
-            if let s = parseStringSegment(terminator: c) {
-                result.append(s)
-            } else {
+            unsafe p += 1
+            guard let s = parseStringSegment(terminator: c) else {
                 throw TextFormatDecodingError.malformedText
             }
+            result.append(s)
         }
     }
 
-    /// Protobuf Text Format allows a single bytes field to
-    /// contain multiple quoted strings.  The values
-    /// are separately decoded and then concatenated:
-    ///  field1: "bytes" 'more bytes'
-    ///        "and even more bytes"
     internal mutating func nextBytesValue() throws -> Data {
-        // Get the first string's contents
         var result: Data
         skipWhitespace()
-        if p == end {
+        if unsafe p == end {
             throw TextFormatDecodingError.malformedText
         }
-        let c = p[0]
+        let c = unsafe p[0]
         if c != asciiSingleQuote && c != asciiDoubleQuote {
             throw TextFormatDecodingError.malformedText
         }
-        p += 1
+        unsafe p += 1
         var sawBackslash = false
         let n = try validateAndCountBytesFromString(terminator: c, sawBackslash: &sawBackslash)
         if sawBackslash {
             result = Data(count: n)
             parseBytesFromString(terminator: c, into: &result)
         } else {
-            result = Data(bytes: p, count: n)
-            p += n + 1  // Skip string body + close quote
+            result = unsafe Data(bytes: p, count: n)
+            unsafe p += n + 1
         }
 
-        // If there are more strings, decode them
-        // and append to the result:
         while true {
             skipWhitespace()
-            if p == end {
+            if unsafe p == end {
                 return result
             }
-            let c = p[0]
+            let c = unsafe p[0]
             if c != asciiSingleQuote && c != asciiDoubleQuote {
                 return result
             }
-            p += 1
+            unsafe p += 1
             var sawBackslash = false
             let n = try validateAndCountBytesFromString(terminator: c, sawBackslash: &sawBackslash)
             if sawBackslash {
@@ -828,87 +788,89 @@ internal struct TextFormatScanner {
                 parseBytesFromString(terminator: c, into: &b)
                 result.append(b)
             } else {
-                result.append(Data(bytes: p, count: n))
-                p += n + 1  // Skip string body + close quote
+                unsafe result.append(Data(bytes: p, count: n))
+                unsafe p += n + 1
             }
         }
     }
 
-    // Tries to identify a sequence of UTF8 characters
-    // that represent a numeric floating-point value.
     private mutating func tryParseFloatString() -> Double? {
-        guard p != end else { return nil }
-        let start = p
-        var c = p[0]
+        guard unsafe p != end else { return nil }
+        let start = unsafe p
+        var c = unsafe p[0]
         if c == asciiMinus {
-            p += 1
-            guard p != end else {
-                p = start
+            unsafe p += 1
+            guard unsafe p != end else {
+                unsafe p = unsafe start
                 return nil
             }
-            c = p[0]
+            c = unsafe p[0]
         }
         switch c {
-        case asciiZero:  // '0' as first character is not allowed followed by digit
-            p += 1
-            guard p != end else { break }
-            c = p[0]
+        case asciiZero:
+            unsafe p += 1
+            guard unsafe p != end else { break }
+            c = unsafe p[0]
             if c >= asciiZero && c <= asciiNine {
-                p = start
+                unsafe p = unsafe start
                 return nil
             }
-        case asciiPeriod:  // '.' as first char only if followed by digit
-            p += 1
-            guard p != end else {
-                p = start
+
+        case asciiPeriod:
+            unsafe p += 1
+            guard unsafe p != end else {
+                unsafe p = unsafe start
                 return nil
             }
-            c = p[0]
+            c = unsafe p[0]
             if c < asciiZero || c > asciiNine {
-                p = start
+                unsafe p = unsafe start
                 return nil
             }
+
         case asciiOne...asciiNine:
             break
+
         default:
-            p = start
+            unsafe p = unsafe start
             return nil
         }
-        loop: while p != end {
-            let c = p[0]
+        loop: while unsafe p != end {
+            let c = unsafe p[0]
             switch c {
             case asciiZero...asciiNine,
                 asciiPeriod,
                 asciiPlus,
                 asciiMinus,
                 asciiLowerE,
-                asciiUpperE:  // 0...9, ., +, -, e, E
-                p += 1
-            case asciiLowerF, asciiUpperF:  // f or F
-                let d = doubleParser.utf8ToDouble(
+                asciiUpperE:
+                unsafe p += 1
+
+            case asciiLowerF, asciiUpperF:
+                let d = unsafe doubleParser.utf8ToDouble(
                     bytes: UnsafeRawBufferPointer(
                         start: start,
                         count: p - start
                     ),
                     finiteOnly: false
                 )
-                // Just skip the 'f'/'F'
-                p += 1
+                unsafe p += 1
                 if isAlphanumericNext() {
-                    p = start
+                    unsafe p = unsafe start
                     return nil
                 }
                 skipWhitespace()
                 return d
+
             default:
                 break loop
             }
         }
         if isAlphanumericNext() {
-            p = start
+            unsafe p = unsafe start
             return nil
         }
-        let d = doubleParser.utf8ToDouble(
+        let d = unsafe doubleParser.utf8ToDouble(
             bytes: UnsafeRawBufferPointer(
                 start: start,
                 count: p - start
@@ -919,81 +881,70 @@ internal struct TextFormatScanner {
         return d
     }
 
-    // Skip specified characters if they all match
     private mutating func skipOptionalCharacters(bytes: [UInt8]) {
-        let start = p
+        let start = unsafe p
         for b in bytes {
-            if p == end || p[0] != b {
-                p = start
+            if unsafe p == end || p[0] != b {
+                unsafe p = unsafe start
                 return
             }
-            p += 1
+            unsafe p += 1
         }
     }
 
-    // Skip following keyword if it matches (case-insensitively)
-    // the given keyword (specified as a series of bytes).
     private mutating func skipOptionalKeyword(bytes: [UInt8]) -> Bool {
-        let start = p
+        let start = unsafe p
         for b in bytes {
-            if p == end {
-                p = start
+            if unsafe p == end {
+                unsafe p = unsafe start
                 return false
             }
-            var c = p[0]
+            var c = unsafe p[0]
             if c >= asciiUpperA && c <= asciiUpperZ {
-                // Convert to lower case
-                // (Protobuf text keywords are case insensitive)
                 c += asciiLowerA - asciiUpperA
             }
             if c != b {
-                p = start
+                unsafe p = unsafe start
                 return false
             }
-            p += 1
+            unsafe p += 1
         }
-        if p == end {
+        if unsafe p == end {
             return true
         }
-        let c = p[0]
+        let c = unsafe p[0]
         if (c >= asciiUpperA && c <= asciiUpperZ)
             || (c >= asciiLowerA && c <= asciiLowerZ)
         {
-            p = start
+            unsafe p = unsafe start
             return false
         }
         skipWhitespace()
         return true
     }
 
-    // If the next token is the identifier "nan", return true.
     private mutating func skipOptionalNaN() -> Bool {
-        let start = p
-        // "-nan" doesn't mean anything, but upstream handles it, so skip
-        // over any leading minus when checking for "nan".
-        if p != end && p[0] == asciiMinus {
-            p += 1
+        let start = unsafe p
+        if unsafe p != end && p[0] == asciiMinus {
+            unsafe p += 1
         }
-        if skipOptionalKeyword(bytes: [asciiLowerN, asciiLowerA, asciiLowerN]) {
-            return true
-        } else {
-            p = start  // It wasn't "nan", rewind incase we skipped a minus sign.
+        guard skipOptionalKeyword(bytes: [asciiLowerN, asciiLowerA, asciiLowerN]) else {
+            unsafe p = unsafe start
             return false
         }
+        return true
     }
 
-    // If the next token is a recognized spelling of "infinity",
-    // return Float.infinity or -Float.infinity
     private mutating func skipOptionalInfinity() -> Float? {
-        if p == end {
+        if unsafe p == end {
             return nil
         }
-        let start = p
-        let c = p[0]
+        let start = unsafe p
+        let c = unsafe p[0]
         let negated: Bool
         if c == asciiMinus {
             negated = true
-            p += 1
+            unsafe p += 1
         } else {
             negated = false
         }
@@ -1007,7 +958,7 @@ internal struct TextFormatScanner {
         {
             return negated ? -Float.infinity : Float.infinity
         }
-        p = start
+        unsafe p = unsafe start
         return nil
     }
 
@@ -1039,36 +990,40 @@ internal struct TextFormatScanner {
 
     internal mutating func nextBool() throws -> Bool {
         skipWhitespace()
-        if p == end {
+        if unsafe p == end {
             throw TextFormatDecodingError.malformedText
         }
-        let c = p[0]
-        p += 1
+        let c = unsafe p[0]
+        unsafe p += 1
         let result: Bool
         switch c {
         case asciiZero:
             result = false
+
         case asciiOne:
             result = true
+
         case asciiLowerF, asciiUpperF:
-            if p != end {
+            if unsafe p != end {
                 let alse = [asciiLowerA, asciiLowerL, asciiLowerS, asciiLowerE]
                 skipOptionalCharacters(bytes: alse)
             }
             result = false
+
         case asciiLowerT, asciiUpperT:
-            if p != end {
+            if unsafe p != end {
                 let rue = [asciiLowerR, asciiLowerU, asciiLowerE]
                 skipOptionalCharacters(bytes: rue)
             }
             result = true
+
         default:
             throw TextFormatDecodingError.malformedText
         }
-        if p == end {
+        if unsafe p == end {
             return result
         }
-        switch p[0] {
+        switch unsafe p[0] {
         case asciiSpace,
             asciiTab,
             asciiNewLine,
@@ -1081,6 +1036,7 @@ internal struct TextFormatScanner {
             asciiCloseAngleBracket:
             skipWhitespace()
             return result
+
         default:
             throw TextFormatDecodingError.malformedText
         }
@@ -1088,12 +1044,13 @@ internal struct TextFormatScanner {
 
     internal mutating func nextOptionalEnumName() throws -> UnsafeRawBufferPointer? {
         skipWhitespace()
-        if p == end {
+        if unsafe p == end {
             throw TextFormatDecodingError.malformedText
         }
-        switch p[0] {
+        switch unsafe p[0] {
         case asciiLowerA...asciiLowerZ, asciiUpperA...asciiUpperZ, asciiUnderscore:
-            return parseUTF8Identifier()
+            return unsafe parseUTF8Identifier()
+
         default:
             return nil
         }
@@ -1104,12 +1061,6 @@ internal struct TextFormatScanner {
         case anyURL(String)
     }
 
-    /// Parses the next field inside a `google.protobuf.Any`, returning either a
-    /// known field number (`type_url` or `value`), an expanded `[type_url]`
-    /// entry, or `nil` at the end of the message (consuming `terminator` if
-    /// present). Bracketed keys are always treated as `Any` type URLs rather
-    /// than extension fields, even when `options.ignoreUnknownExtensionFields`
-    /// is enabled.
     internal mutating func nextAnyField(
         names: _NameMap,
         terminator: UInt8?
@@ -1130,76 +1081,69 @@ internal struct TextFormatScanner {
         return .fieldNumber(fieldNumber)
     }
 
-    /// Returns next extension key or nil if end-of-input or
-    /// if next token is not an extension key.
-    ///
-    /// Throws an error if the next token starts with '[' but
-    /// cannot be parsed as an extension key.
     internal mutating func nextOptionalExtensionKey() throws -> String? {
         skipWhitespace()
-        if p == end {
+        if unsafe p == end {
             return nil
         }
-        guard p[0] == asciiOpenSquareBracket else {  // [
+        guard unsafe p[0] == asciiOpenSquareBracket else {
             return nil
         }
         return try parseComplexFieldName(allowAnyName: false)
     }
 
-    /// Parse the rest of an ExtensionName or AnyName. See
-    ///   https://protobuf.dev/reference/protobuf/textformat-spec/#field-names
-    /// Assumes the initial "[" character has already been read (and is in the prefix)
     private mutating func parseComplexFieldName(allowAnyName: Bool) throws -> String {
-        assert(p[0] == asciiOpenSquareBracket)
-        p += 1
+        unsafe assert(p[0] == asciiOpenSquareBracket)
+        unsafe p += 1
         skipWhitespace()
-        if p == end {
+        if unsafe p == end {
             throw TextFormatDecodingError.malformedText
         }
-        var start = p
+        var start = unsafe p
         var sawPercentEncoding: Bool = false
         if allowAnyName {
-            switch p[0] {
-            case asciiLowerA...asciiLowerZ,  // spec: url_unreserved - letter
-                asciiUpperA...asciiUpperZ,  // spec: url_unreserved - letter
-                asciiZero...asciiNine,  // spec: url_unreserved - dec
-                asciiUnderscore,  // spec: url_unreserved
-                asciiPeriod,  // spec: url_unreserved
-                asciiMinus,  // spec: url_unreserved
-                asciiPeriod,  // spec: url_unreserved
-                asciiTilde,  // spec: url_unreserved
-                asciiExclamation,  // spec: url_sub_delim
-                asciiDollarSign,  // spec: url_sub_delim
-                asciiAmpersand,  // spec: url_sub_delim
-                asciiOpenParenthesis,  // spec: url_sub_delim
-                asciiCloseParenthesis,  // spec: url_sub_delim
-                asciiAsterisk,  // spec: url_sub_delim
-                asciiEquals,  // spec: url_sub_delim
-                asciiPlus,  // spec: url_sub_delim
-                asciiComma,  // spec: url_sub_delim
-                asciiSemicolon:  // spec: url_sub_delim
-                p += 1
-            case asciiPercent:  // spec: url_pct_encoded
+            switch unsafe p[0] {
+            case asciiLowerA...asciiLowerZ,
+                asciiUpperA...asciiUpperZ,
+                asciiZero...asciiNine,
+                asciiUnderscore,
+                asciiPeriod,
+                asciiMinus,
+                asciiTilde,
+                asciiExclamation,
+                asciiDollarSign,
+                asciiAmpersand,
+                asciiOpenParenthesis,
+                asciiCloseParenthesis,
+                asciiAsterisk,
+                asciiEquals,
+                asciiPlus,
+                asciiComma,
+                asciiSemicolon:
+                unsafe p += 1
+
+            case asciiPercent:
                 sawPercentEncoding = true
-                p += 1
+                unsafe p += 1
+
             default:
                 throw TextFormatDecodingError.malformedText
             }
         } else {
-            switch p[0] {
-            // spec: IDENT for start of TypeName
+            switch unsafe p[0] {
             case asciiLowerA...asciiLowerZ,
                 asciiUpperA...asciiUpperZ,
                 asciiUnderscore:
-                p += 1
+                unsafe p += 1
+
             default:
                 throw TextFormatDecodingError.malformedText
             }
         }
         var collector: String? = nil
         func appendCurrent() throws {
-            guard p != start else { return }
-            guard let complexName = utf8ToString(bytes: start, count: p - start) else {
+            guard unsafe p != start else { return }
+            guard let complexName = unsafe utf8ToString(bytes: start, count: p - start) else {
                 throw TextFormatDecodingError.malformedText
             }
             if collector == nil {
@@ -1208,70 +1152,68 @@ internal struct TextFormatScanner {
                 collector!.append(complexName)
             }
         }
-        loop: while p != end {
-            switch p[0] {
-            case asciiLowerA...asciiLowerZ,  // spec: IDENT - letter
-                asciiUpperA...asciiUpperZ,  // spec: IDENT - letter
-                asciiZero...asciiNine,  // spec: IDENT - letter
-                asciiUnderscore,  // spec: IDENT - letter
-                asciiPeriod:  // spec: TypeName
-                p += 1
-            case asciiCloseSquareBracket:  // ]
+        loop: while unsafe p != end {
+            switch unsafe p[0] {
+            case asciiLowerA...asciiLowerZ,
+                asciiUpperA...asciiUpperZ,
+                asciiZero...asciiNine,
+                asciiUnderscore,
+                asciiPeriod:
+                unsafe p += 1
+
+            case asciiCloseSquareBracket:
                 break loop
-            case asciiForwardSlash,  // spec: url_unreserved
-                asciiMinus,  // spec: url_unreserved
-                asciiPeriod,  // spec: url_unreserved
-                asciiTilde,  // spec: url_unreserved
-                asciiExclamation,  // spec: url_sub_delim
-                asciiDollarSign,  // spec: url_sub_delim
-                asciiAmpersand,  // spec: url_sub_delim
-                asciiOpenParenthesis,  // spec: url_sub_delim
-                asciiCloseParenthesis,  // spec: url_sub_delim
-                asciiAsterisk,  // spec: url_sub_delim
-                asciiEquals,  // spec: url_sub_delim
-                asciiPlus,  // spec: url_sub_delim
-                asciiComma,  // spec: url_sub_delim
-                asciiSemicolon:  // spec: url_sub_delim
+
+            case asciiForwardSlash,
+                asciiMinus,
+                asciiTilde,
+                asciiExclamation,
+                asciiDollarSign,
+                asciiAmpersand,
+                asciiOpenParenthesis,
+                asciiCloseParenthesis,
+                asciiAsterisk,
+                asciiEquals,
+                asciiPlus,
+                asciiComma,
+                asciiSemicolon:
                 guard allowAnyName else {
                     throw TextFormatDecodingError.malformedText
                 }
-                p += 1
-            case asciiPercent:  // spec: url_pct_encoded
+                unsafe p += 1
+
+            case asciiPercent:
                 guard allowAnyName else {
                     throw TextFormatDecodingError.malformedText
                 }
                 sawPercentEncoding = true
-                p += 1
-            // Don't really want to call skipWhitespace after each character, so duplicate
-            // the cases here.
+                unsafe p += 1
+
             case asciiSpace,
-                asciiTab,  // 9
-                asciiNewLine,  // 10
-                asciiVerticalTab,  // 11
-                asciiFormFeed,  // 12
-                asciiCarriageReturn,  // 13
-                asciiHash:  // # comment
-                // Append what we have, then skip the whitespace/comments and grab the star.
+                asciiTab,
+                asciiNewLine,
+                asciiVerticalTab,
+                asciiFormFeed,
+                asciiCarriageReturn,
+                asciiHash:
                 try appendCurrent()
                 skipWhitespace()
-                start = p
+                unsafe start = unsafe p
+
             default:
                 throw TextFormatDecodingError.malformedText
             }
         }
-        if p == end || p[0] != asciiCloseSquareBracket {
+        if unsafe p == end || p[0] != asciiCloseSquareBracket {
             throw TextFormatDecodingError.malformedText
         }
         try appendCurrent()
-        // If there was never anything in the braces, it was malformed.
         guard let complexName = collector else {
             throw TextFormatDecodingError.malformedText
         }
-        p += 1  // Skip ]
+        unsafe p += 1
         skipWhitespace()
 
-        // Spec requires ensuring any percent escape is valid hex afterwards (and the conformance
-        // tests check this is done).
         if sawPercentEncoding {
             func isValidHexDigit(_ c: UInt8) -> Bool {
                 (c >= asciiZero && c <= asciiNine) || (c >= asciiUpperA && c <= asciiUpperF)
@@ -1291,57 +1233,47 @@ internal struct TextFormatScanner {
         return complexName
     }
 
-    /// Returns text of next regular key or nil if end-of-input.
     internal mutating func nextKey(allowExtensions: Bool, allowAnyNames: Bool = false) throws -> String? {
-        assert(allowExtensions || !allowAnyNames)  // allowAnyNames doesn't make sense without allowExtensions
+        assert(allowExtensions || !allowAnyNames)
         skipWhitespace()
-        if p == end {
+        if unsafe p == end {
             return nil
         }
-        let c = p[0]
+        let c = unsafe p[0]
         switch c {
-        case asciiOpenSquareBracket:  // [
+        case asciiOpenSquareBracket:
             if allowExtensions {
                 return "[\(try parseComplexFieldName(allowAnyName: allowAnyNames))]"
             }
             throw TextFormatDecodingError.unknownField
+
         case asciiLowerA...asciiLowerZ,
             asciiUpperA...asciiUpperZ,
-            asciiUnderscore:  // a...z, A...Z, _
+            asciiUnderscore:
             return parseIdentifier()
-        case asciiOne...asciiNine:  // 1...9 (field numbers are 123, not 0123)
-            let start = p
-            p += 1
-            while p != end {
-                let c = p[0]
+
+        case asciiOne...asciiNine:
+            let start = unsafe p
+            unsafe p += 1
+            while unsafe p != end {
+                let c = unsafe p[0]
                 if c < asciiZero || c > asciiNine {
                     break
                 }
-                p += 1
-                if p - start > maxFieldNumLength {
+                unsafe p += 1
+                if unsafe p - start > maxFieldNumLength {
                     throw TextFormatDecodingError.malformedText
                 }
             }
-            let buff = UnsafeRawBufferPointer(start: start, count: p - start)
+            let buff = unsafe UnsafeRawBufferPointer(start: start, count: p - start)
             skipWhitespace()
-            let s = utf8ToString(bytes: buff.baseAddress!, count: buff.count)
-            // Safe, can't be invalid UTF-8 given the input.
-            return s!
+            return unsafe String(decoding: buff, as: UTF8.self)
+
         default:
             throw TextFormatDecodingError.malformedText
         }
     }
 
-    /// Parse a field name, look it up, and return the corresponding
-    /// field number.
-    ///
-    /// returns nil at end-of-input
-    ///
-    /// Throws if field name cannot be parsed or if field name is
-    /// unknown.
-    ///
-    /// This function accounts for as much as 2/3 of the total run
-    /// time of the entire parse.
     internal mutating func nextFieldNumber(
         names: _NameMap,
         messageType: any Message.Type,
@@ -1350,34 +1282,30 @@ internal struct TextFormatScanner {
     ) throws -> Int? {
         while true {
             skipWhitespace()
-            if p == end {
-                if terminator == nil {
-                    return nil
-                } else {
-                    // Never got the terminator.
+            if unsafe p == end {
+                guard terminator == nil else {
                     throw TextFormatDecodingError.malformedText
                 }
+                return nil
             }
             var isReserved = false
-            let c = p[0]
+            let c = unsafe p[0]
             switch c {
             case asciiLowerA...asciiLowerZ,
                 asciiUpperA...asciiUpperZ,
-                asciiUnderscore:  // a...z, A...Z, _
-                let key = parseUTF8Identifier()
-                if let fieldNumber = names.number(forProtoName: key) {
+                asciiUnderscore:
+                let key = unsafe parseUTF8Identifier()
+                if let fieldNumber = unsafe names.number(forProtoName: key) {
                     return fieldNumber
                 }
                 if !options.ignoreUnknownFields {
-                    if names.isReserved(name: key) {
-                        isReserved = true
-                    } else {
+                    guard unsafe names.isReserved(name: key) else {
                         throw TextFormatDecodingError.unknownField
                     }
+                    isReserved = true
                 }
-                // Unknown field name or reserved, break and skip
-                break
-            case asciiOpenSquareBracket:  // Start of an extension field (or Any type URL)
+
+            case asciiOpenSquareBracket:
                 if stopAtAnyURL {
                     return 0
                 }
@@ -1388,21 +1316,19 @@ internal struct TextFormatScanner {
                 if !options.ignoreUnknownExtensionFields {
                     throw TextFormatDecodingError.unknownField
                 }
-                // Unknown field name, break and skip
-                break
-            case asciiOne...asciiNine:  // 1-9 (field numbers are 123, not 0123)
-                let start = p
+
+            case asciiOne...asciiNine:
+                let start = unsafe p
                 var fieldNum = Int(c) - Int(asciiZero)
-                p += 1
-                while p != end {
-                    let c = p[0]
-                    if c >= asciiZero && c <= asciiNine {
-                        fieldNum = fieldNum &* 10 &+ (Int(c) - Int(asciiZero))
-                    } else {
+                unsafe p += 1
+                while unsafe p != end {
+                    let c = unsafe p[0]
+                    guard c >= asciiZero && c <= asciiNine else {
                         break
                     }
-                    p += 1
-                    if p - start > maxFieldNumLength {
+                    fieldNum = fieldNum &* 10 &+ (Int(c) - Int(asciiZero))
+                    unsafe p += 1
+                    if unsafe p - start > maxFieldNumLength {
                         throw TextFormatDecodingError.malformedText
                     }
                 }
@@ -1411,15 +1337,12 @@ internal struct TextFormatScanner {
                     return fieldNum
                 }
                 if !options.ignoreUnknownFields {
-                    // fieldNumber is range checked while parsing, so safe can truncate.
-                    if names.isReserved(number: Int32(truncatingIfNeeded: fieldNum)) {
-                        isReserved = true
-                    } else {
+                    guard names.isReserved(number: Int32(truncatingIfNeeded: fieldNum)) else {
                         throw TextFormatDecodingError.unknownField
                     }
+                    isReserved = true
                 }
-                // Unknown field name or reserved, break and skip
-                break
+
             default:
                 if c == terminator {
                     let _ = skipOptionalObjectEnd(c)
@@ -1430,30 +1353,18 @@ internal struct TextFormatScanner {
 
             assert(options.ignoreUnknownFields || options.ignoreUnknownExtensionFields || isReserved)
             try skipUnknownFieldValue()
-            // Skip any separator before looping around to try for another field.
             skipOptionalSeparator()
         }
     }
 
-    // Helper to skip past an unknown field value, when called `p` will be pointing
-    // at the first character after the unknown field name.
     internal mutating func skipUnknownFieldValue() throws {
-        // This is modeled after the C++ text_format.cpp `ConsumeField()`
-        //
-        // Guess the type of this field:
-        // - If this field is not a message, there should be a ":" between the
-        //   field name and the field value and also the field value should not
-        //   start with "{" or "<" which indicates the beginning of a message body.
-        // - If there is no ":" or there is a "{" or "<" after ":", this field has
-        //   to be a message or the input is ill-formed.
 
         skipWhitespace()
         if skipOptionalColon() {
-            if p == end {
-                // Nothing after the ':'?
+            if unsafe p == end {
                 throw TextFormatDecodingError.malformedText
             }
-            let c = p[0]
+            let c = unsafe p[0]
             if c != asciiOpenAngleBracket && c != asciiOpenCurlyBracket {
                 try skipUnknownPrimativeFieldValue()
             } else {
@@ -1464,69 +1375,57 @@ internal struct TextFormatScanner {
         }
     }
 
-    /// Helper to see if this could be the start of a hex or octal number so unknown field
-    /// value parsing can decide how to parse/validate.
     private func mustParseNumberAsDecimal() -> Bool {
-        // NOTE: If we run out of characters/can't tell; then just say it doesn't have
-        // to be decimal, and let the other code error handle it.
-        var scan = p
-        var c = scan[0]
+        var scan = unsafe p
+        var c = unsafe scan[0]
 
-        // Floats or decimals can have leading '-'
         if c == asciiMinus {
-            scan += 1
-            if scan == end { return false }
-            c = scan[0]
+            unsafe scan += 1
+            if unsafe scan == end { return false }
+            c = unsafe scan[0]
         }
 
         if c == asciiPeriod {
-            return false  // "(-)." : clearly a float
+            return false
         }
 
         if c == asciiZero {
-            scan += 1
-            if scan == end { return true }  // "(-)0[end]" : parse it as decimal
-            c = scan[0]
-            if c == asciiLowerX  // "(-)0x" : hex - must parse as decimal
+            unsafe scan += 1
+            if unsafe scan == end { return true }
+            c = unsafe scan[0]
+            if c == asciiLowerX
                 || (c >= asciiZero && c <= asciiSeven)
-            {  // "(-)0[0-7]" : octal - must parse as decimal
+            {
                 return true
             }
             if c == asciiPeriod {
-                return false  // "(-)0." : clearly a float
+                return false
             }
         }
 
-        // At this point, it doesn't realy matter what comes next. We'll call it a floating
-        // point value since even if it was a decimal, it might be too large for a UInt64 but
-        // would still be valid for a float/double field.
         return false
     }
 
     private mutating func skipUnknownPrimativeFieldValue(canBeList: Bool = true) throws {
-        // This is modeled after the C++ text_format.cpp `SkipFieldValue()`
-        let c = p[0]
+        let c = unsafe p[0]
 
         if c == asciiSingleQuote || c == asciiDoubleQuote {
-            // Note: the field could be 'bytes', so we can't parse that as a string
-            // as it might fail.
             let _ = try nextBytesValue()
             return
         }
 
         if skipOptionalBeginArray() {
             guard canBeList else {
-                // Have encounted an array as an element in an array, that isn't legal.
                 throw TextFormatDecodingError.malformedText
             }
             if skipOptionalEndArray() {
                 return
             }
             while true {
-                if p == end {
+                if unsafe p == end {
                     throw TextFormatDecodingError.malformedText
                 }
-                let c = p[0]
+                let c = unsafe p[0]
                 if c != asciiOpenAngleBracket && c != asciiOpenCurlyBracket {
                     try skipUnknownPrimativeFieldValue(canBeList: false)
                 } else {
@@ -1539,14 +1438,11 @@ internal struct TextFormatScanner {
             }
         }
 
-        // NOTE: This will also cover "true", "false" for booleans, "nan"/"inf" for floats.
-        if let _ = try nextOptionalEnumName() {
-            skipWhitespace()  // `nextOptionalEnumName()` doesn't skip trailing whitespace
+        if let _ = try unsafe nextOptionalEnumName() {
+            skipWhitespace()
             return
         }
 
-        // NOTE: We don't need to special case "-nan"/"-inf", as they won't be forced
-        // to parse as decimal, and `nextDouble()` already supports them.
         if mustParseNumberAsDecimal() {
             if c == asciiMinus {
                 let _ = try nextSInt()
@@ -1559,16 +1455,13 @@ internal struct TextFormatScanner {
     }
 
     private mutating func skipUnknownMessageFieldValue() throws {
-        // This is modeled after the C++ text_format.cpp `SkipFieldMessage()`
 
         let terminator = try skipObjectStart()
         while !skipOptionalObjectEnd(terminator) {
-            if p == end {
+            if unsafe p == end {
                 throw TextFormatDecodingError.malformedText
             }
-            if let _ = try nextKey(allowExtensions: true, allowAnyNames: true) {
-                // Got a valid field name or extension name ("[ext.name]")
-            } else {
+            guard let _ = try nextKey(allowExtensions: true, allowAnyNames: true) else {
                 throw TextFormatDecodingError.malformedText
             }
             try skipUnknownFieldValue()
@@ -1578,12 +1471,11 @@ internal struct TextFormatScanner {
 
     private mutating func skipRequiredCharacter(_ c: UInt8) throws {
         skipWhitespace()
-        if p != end && p[0] == c {
-            p += 1
-            skipWhitespace()
-        } else {
+        guard unsafe p != end && p[0] == c else {
             throw TextFormatDecodingError.malformedText
         }
+        unsafe p += 1
+        skipWhitespace()
     }
 
     internal mutating func skipRequiredComma() throws {
@@ -1595,8 +1487,8 @@ internal struct TextFormatScanner {
     }
 
     private mutating func skipOptionalCharacter(_ c: UInt8) -> Bool {
-        if p != end && p[0] == c {
-            p += 1
+        if unsafe p != end && p[0] == c {
+            unsafe p += 1
             skipWhitespace()
             return true
         }
@@ -1624,28 +1516,28 @@ internal struct TextFormatScanner {
     }
 
     internal mutating func skipOptionalSeparator() {
-        if p != end {
-            let c = p[0]
-            if c == asciiComma || c == asciiSemicolon {  // comma or semicolon
-                p += 1
+        if unsafe p != end {
+            let c = unsafe p[0]
+            if c == asciiComma || c == asciiSemicolon {
+                unsafe p += 1
                 skipWhitespace()
             }
         }
     }
 
-    /// Returns the character that should end this field.
-    /// E.g., if object starts with "{", returns "}"
     internal mutating func skipObjectStart() throws -> UInt8 {
         try incrementRecursionDepth()
-        if p != end {
-            let c = p[0]
-            p += 1
+        if unsafe p != end {
+            let c = unsafe p[0]
+            unsafe p += 1
             skipWhitespace()
             switch c {
-            case asciiOpenCurlyBracket:  // {
-                return asciiCloseCurlyBracket  // }
-            case asciiOpenAngleBracket:  // <
-                return asciiCloseAngleBracket  // >
+            case asciiOpenCurlyBracket:
+                return asciiCloseCurlyBracket
+
+            case asciiOpenAngleBracket:
+                return asciiCloseAngleBracket
+
             default:
                 break
             }

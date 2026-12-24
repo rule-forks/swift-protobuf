@@ -7,34 +7,69 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Core support for protobuf binary encoding.  Note that this is built
 /// on the general traversal machinery.
 ///
 // -----------------------------------------------------------------------------
 
+internal import Google_Protocol_Buffers
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-/// Visitor that encodes a message graph in the protobuf binary wire format.
 internal struct BinaryEncodingVisitor: Visitor {
     private let options: BinaryEncodingOptions
 
     var encoder: BinaryEncoder
 
-    /// Creates a new visitor that writes the binary-coded message into the memory
-    /// at the given pointer.
-    ///
-    /// - Precondition: `pointer` must point to an allocated block of memory that
-    ///   is large enough to hold the entire encoded message. For performance
-    ///   reasons, the encoder does not make any attempts to verify this.
     init(forWritingInto buffer: UnsafeMutableRawBufferPointer, options: BinaryEncodingOptions) {
-        self.encoder = BinaryEncoder(forWritingInto: buffer)
+        self.encoder = unsafe BinaryEncoder(forWritingInto: buffer)
         self.options = options
     }
+}
+
+extension BinaryEncodingVisitor {
+
+    internal struct BinaryEncodingMessageSetVisitor: SelectiveVisitor {
+        private let options: BinaryEncodingOptions
+
+        var encoder: BinaryEncoder
+
+        init(encoder: BinaryEncoder, options: BinaryEncodingOptions) {
+            self.options = options
+            self.encoder = encoder
+        }
+
+        mutating func visitSingularMessageField<M: Message>(value: M, fieldNumber: Int) throws {
+            encoder.putVarInt(value: Int64(WireFormat.MessageSet.Tags.itemStart.rawValue))
+
+            encoder.putVarInt(value: Int64(WireFormat.MessageSet.Tags.typeId.rawValue))
+            encoder.putVarInt(value: fieldNumber)
+
+            encoder.putVarInt(value: Int64(WireFormat.MessageSet.Tags.message.rawValue))
+
+            let length = try value.serializedDataSize()
+            encoder.putVarInt(value: length)
+            var subVisitor = unsafe BinaryEncodingVisitor(
+                forWritingInto: encoder.remainder,
+                options: options
+            )
+            try value.traverse(visitor: &subVisitor)
+            encoder.advance(subVisitor.encoder.used)
+
+            encoder.putVarInt(value: Int64(WireFormat.MessageSet.Tags.itemEnd.rawValue))
+        }
+
+    }
+}
+
+extension BinaryEncodingVisitor {
 
     mutating func visitUnknown(bytes: Data) throws {
         encoder.appendUnknown(data: bytes)
@@ -119,12 +154,6 @@ internal struct BinaryEncodingVisitor: Visitor {
         try encode(message: value)
     }
 
-    /// Writes the fields of `message`.
-    ///
-    /// A `Google_Protobuf_Any` holding a message (rather than bytes) writes that
-    /// message as its `value` field in place instead of building the `value`
-    /// bytes, so nested Anys don't get reserialized by every enclosing pass.
-    /// The size is given by `BinaryEncodingSizeVisitor.serializedSize(of:)`.
     mutating func encode<M: Message>(message: M) throws {
         if M.self == Google_Protobuf_Any.self {
             let any = message as! Google_Protobuf_Any
@@ -148,10 +177,6 @@ internal struct BinaryEncodingVisitor: Visitor {
         try value.traverse(visitor: &self)
         encoder.startField(fieldNumber: fieldNumber, wireFormat: .endGroup)
     }
-
-    // Repeated fields are handled by the default implementations in Visitor.swift
-
-    // Packed Fields
 
     mutating func visitPackedFloatField(value: [Float], fieldNumber: Int) throws {
         assert(!value.isEmpty)
@@ -348,8 +373,6 @@ internal struct BinaryEncodingVisitor: Visitor {
         )
     }
 
-    /// Helper to encapsulate the common structure of iterating over a map
-    /// and encoding the keys and values.
     private mutating func iterateAndEncode<K, V>(
         map: [K: V],
         fieldNumber: Int,
@@ -386,45 +409,5 @@ internal struct BinaryEncodingVisitor: Visitor {
         var subVisitor = BinaryEncodingMessageSetVisitor(encoder: encoder, options: options)
         try fields.traverse(visitor: &subVisitor, start: start, end: end)
         encoder = subVisitor.encoder
-    }
-}
-
-extension BinaryEncodingVisitor {
-
-    // Helper Visitor to when writing out the extensions as MessageSets.
-    internal struct BinaryEncodingMessageSetVisitor: SelectiveVisitor {
-        private let options: BinaryEncodingOptions
-
-        var encoder: BinaryEncoder
-
-        init(encoder: BinaryEncoder, options: BinaryEncodingOptions) {
-            self.options = options
-            self.encoder = encoder
-        }
-
-        mutating func visitSingularMessageField<M: Message>(value: M, fieldNumber: Int) throws {
-            encoder.putVarInt(value: Int64(WireFormat.MessageSet.Tags.itemStart.rawValue))
-
-            encoder.putVarInt(value: Int64(WireFormat.MessageSet.Tags.typeId.rawValue))
-            encoder.putVarInt(value: fieldNumber)
-
-            encoder.putVarInt(value: Int64(WireFormat.MessageSet.Tags.message.rawValue))
-
-            // Use a normal BinaryEncodingVisitor so any message fields end up in the
-            // normal wire format (instead of MessageSet format).
-            let length = try value.serializedDataSize()
-            encoder.putVarInt(value: length)
-            // Create the sub encoder after writing the length.
-            var subVisitor = BinaryEncodingVisitor(
-                forWritingInto: encoder.remainder,
-                options: options
-            )
-            try value.traverse(visitor: &subVisitor)
-            encoder.advance(subVisitor.encoder.used)
-
-            encoder.putVarInt(value: Int64(WireFormat.MessageSet.Tags.itemEnd.rawValue))
-        }
-
-        // SelectiveVisitor handles the rest.
     }
 }

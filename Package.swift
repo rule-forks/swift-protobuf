@@ -1,4 +1,4 @@
-// swift-tools-version:6.2
+// swift-tools-version: 6.4
 
 // Package.swift
 //
@@ -9,18 +9,27 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import PackageDescription
 
 #if canImport(Darwin)
-let resources: [Resource] = [
-    .copy("PrivacyInfo.xcprivacy")
-]
+    let resources: [Resource] = [
+        .copy("PrivacyInfo.xcprivacy")
+    ]
 #else
-let resources = [Resource]()
+    let resources = [Resource]()
 #endif
 
 let package = Package(
-    name: "SwiftProtobuf",
+    name: "apple-swift-protobuf",
+    platforms: [
+        .macOS(.v27),
+        .iOS(.v27),
+        .tvOS(.v27),
+        .watchOS(.v27),
+        .visionOS(.v27),
+    ],
     products: [
         .executable(
             name: "protoc-gen-swift",
@@ -52,24 +61,33 @@ let package = Package(
         .trait(name: "FieldMaskUtilities", description: "This trait enables APIs for improved FieldMask support."),
         .default(enabledTraits: ["BinaryDelimitedStreams", "FieldMaskUtilities"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/rule-codes/google-protocol-buffers", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
+    ],
     targets: [
         .target(
             name: "SwiftProtobuf",
-            exclude: ["CMakeLists.txt"],
-            resources: resources,
-            swiftSettings: .packageSettings
+            dependencies: [
+                .product(name: "Google Protocol Buffers", package: "google-protocol-buffers"),
+                .product(name: "Google Protocol Buffers JSON", package: "google-protocol-buffers"),
+                .product(name: "IETF RFC 4648", package: "ietf-rfc-4648"),
+            ],
+            resources: resources
         ),
         .target(
             name: "SwiftProtobufPluginLibrary",
-            dependencies: ["SwiftProtobuf"],
-            exclude: ["CMakeLists.txt"],
-            resources: resources,
-            swiftSettings: .packageSettings
+            dependencies: [
+                .target(name: "SwiftProtobuf"),
+                .product(name: "Google Protocol Buffers", package: "google-protocol-buffers"),
+            ],
+            resources: resources
         ),
         .target(
             name: "SwiftProtobufTestHelpers",
-            dependencies: ["SwiftProtobuf"],
-            swiftSettings: .packageSettings
+            dependencies: [
+                .target(name: "SwiftProtobuf")
+            ]
         ),
         .executableTarget(
             name: "protoc",
@@ -426,47 +444,69 @@ let package = Package(
         ),
         .executableTarget(
             name: "protoc-gen-swift",
-            dependencies: ["SwiftProtobufPluginLibrary", "SwiftProtobuf"],
-            exclude: ["CMakeLists.txt"],
-            swiftSettings: .packageSettings
-        ),
-        .executableTarget(
-            name: "Conformance",
-            dependencies: ["SwiftProtobuf"],
-            exclude: ["failure_list_swift.txt", "text_format_failure_list_swift.txt"],
-            swiftSettings: .packageSettings
+            dependencies: [
+                .target(name: "SwiftProtobufPluginLibrary"),
+                .target(name: "SwiftProtobuf"),
+            ]
         ),
         .plugin(
             name: "SwiftProtobufPlugin",
             capability: .buildTool(),
-            dependencies: ["protoc-gen-swift", "protoc"]
+            dependencies: [
+                .target(name: "protoc-gen-swift"),
+                .target(name: "protoc"),
+            ]
         ),
         .testTarget(
             name: "SwiftProtobufTests",
-            dependencies: ["SwiftProtobuf"],
-            swiftSettings: .packageSettings
+            dependencies: [
+                .target(name: "SwiftProtobuf")
+            ]
         ),
         .testTarget(
             name: "SwiftProtobufPluginLibraryTests",
-            dependencies: ["SwiftProtobufPluginLibrary", "SwiftProtobufTestHelpers"],
-            swiftSettings: .packageSettings
+            dependencies: [
+                .target(name: "SwiftProtobufPluginLibrary"),
+                .target(name: "SwiftProtobufTestHelpers"),
+            ]
         ),
         .testTarget(
             name: "protoc-gen-swiftTests",
-            dependencies: ["protoc-gen-swift", "SwiftProtobufTestHelpers"],
-            swiftSettings: .packageSettings
+            dependencies: [
+                .target(name: "protoc-gen-swift"),
+                .target(name: "SwiftProtobufTestHelpers"),
+            ]
+        ),
+        .testTarget(
+            name: "SwiftProtobuf Fork Tests",
+            dependencies: [
+                .target(name: "SwiftProtobuf")
+            ],
+            path: "Fork Tests"
         ),
     ],
     swiftLanguageModes: [.v6],
     cxxLanguageStandard: .gnucxx17
 )
 
-// Settings for every Swift target in this package, like project-level settings
-// in an Xcode project.
-extension Array where Element == PackageDescription.SwiftSetting {
-    static var packageSettings: Self {
-        [
+for target in package.targets where ![.system, .binary, .plugin, .macro, .test].contains(target.type) {
+    guard target.name != "protoc" else { continue }
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
+}
+
+for target in package.targets where target.type == .test {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
             .enableUpcomingFeature("ExistentialAny")
         ]
-    }
 }

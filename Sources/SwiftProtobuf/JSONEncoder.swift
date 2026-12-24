@@ -7,15 +7,20 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// JSON serialization engine.
 ///
 // -----------------------------------------------------------------------------
 
+internal import Google_Protocol_Buffers
+internal import IETF_RFC_4648
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
 private let asciiZero = UInt8(ascii: "0")
@@ -29,13 +34,10 @@ private let asciiSeven = UInt8(ascii: "7")
 private let asciiEight = UInt8(ascii: "8")
 private let asciiNine = UInt8(ascii: "9")
 private let asciiMinus = UInt8(ascii: "-")
-private let asciiPlus = UInt8(ascii: "+")
-private let asciiEquals = UInt8(ascii: "=")
 private let asciiColon = UInt8(ascii: ":")
 private let asciiComma = UInt8(ascii: ",")
 private let asciiDoubleQuote = UInt8(ascii: "\"")
 private let asciiBackslash = UInt8(ascii: "\\")
-private let asciiForwardSlash = UInt8(ascii: "/")
 private let asciiOpenSquareBracket = UInt8(ascii: "[")
 private let asciiCloseSquareBracket = UInt8(ascii: "]")
 private let asciiOpenCurlyBracket = UInt8(ascii: "{")
@@ -46,19 +48,6 @@ private let asciiUpperC = UInt8(ascii: "C")
 private let asciiUpperD = UInt8(ascii: "D")
 private let asciiUpperE = UInt8(ascii: "E")
 private let asciiUpperF = UInt8(ascii: "F")
-private let asciiUpperZ = UInt8(ascii: "Z")
-private let asciiLowerA = UInt8(ascii: "a")
-private let asciiLowerZ = UInt8(ascii: "z")
-
-private let base64Digits: [UInt8] = {
-    var digits = [UInt8]()
-    digits.append(contentsOf: asciiUpperA...asciiUpperZ)
-    digits.append(contentsOf: asciiLowerA...asciiLowerZ)
-    digits.append(contentsOf: asciiZero...asciiNine)
-    digits.append(asciiPlus)
-    digits.append(asciiForwardSlash)
-    return digits
-}()
 
 private let hexDigits: [UInt8] = {
     var digits = [UInt8]()
@@ -72,48 +61,37 @@ internal struct JSONEncoder {
     private var separator: UInt8?
 
     internal init() {}
+}
+
+extension JSONEncoder {
 
     internal var dataResult: [UInt8] { data }
 
     internal var stringResult: String {
-        get {
-            String(decoding: data, as: UTF8.self)
-        }
+        String(decoding: data, as: UTF8.self)
     }
 
     internal var bytesResult: [UInt8] { data }
 
-    /// Append a `StaticString` to the JSON text.  Because
-    /// `StaticString` is already UTF8 internally, this is faster
-    /// than appending a regular `String`.
     internal mutating func append(staticText: StaticString) {
-        let buff = UnsafeBufferPointer(start: staticText.utf8Start, count: staticText.utf8CodeUnitCount)
-        data.append(contentsOf: buff)
+        let buff = unsafe UnsafeBufferPointer(start: staticText.utf8Start, count: staticText.utf8CodeUnitCount)
+        unsafe data.append(contentsOf: buff)
     }
 
-    /// Append a `_NameMap.Name` to the JSON text surrounded by quotes.
     internal mutating func appendQuoted(name: _NameMap.Name) {
         data.append(asciiDoubleQuote)
-        // 99.999% of all JSON field names are ASCII, but `json_name` exists as an option in
-        // the .proto file grammar, and allows folks to do some bad things. So when writing we
-        // still have to do escaping as needed.
-        appendEscapedStringValue(utf8Buffer: name.utf8Buffer)
+        unsafe appendEscapedStringValue(utf8Buffer: name.utf8Buffer)
         data.append(asciiDoubleQuote)
     }
 
-    /// Append a `String` to the JSON text. The text is assumed well formed for the current context
-    /// and so no processing is done.
     internal mutating func append(text: String) {
         data.append(contentsOf: text.utf8)
     }
 
-    /// Append a raw utf8 in a `[UInt8]` to the JSON text. The text is assumed well formed for
-    /// the current context and so no processing is done.
     internal mutating func append(utf8Bytes: [UInt8]) {
         data.append(contentsOf: utf8Bytes)
     }
 
-    /// Begin a new field whose name is given as a `_NameMap.Name`.
     internal mutating func startField(name: _NameMap.Name) {
         if let s = separator {
             data.append(s)
@@ -123,20 +101,15 @@ internal struct JSONEncoder {
         separator = asciiComma
     }
 
-    /// Begin a new field whose name is given as a `String`.
     internal mutating func startField(name: String) {
         if let s = separator {
             data.append(s)
         }
-        // 99.999% of all JSON field names are ASCII, but `json_name` exists as an option in
-        // the .proto file grammar, and allows folks to do some bad things. So when writing we
-        // still have to do escaping as needed.
         putStringValue(value: name)
         data.append(asciiColon)
         separator = asciiComma
     }
 
-    /// Begin a new extension field.
     internal mutating func startExtensionField(name: String) {
         if let s = separator {
             data.append(s)
@@ -147,25 +120,20 @@ internal struct JSONEncoder {
         separator = asciiComma
     }
 
-    /// Append an open square bracket `[` to the JSON.
     internal mutating func startArray() {
         data.append(asciiOpenSquareBracket)
         separator = nil
     }
 
-    /// Append a close square bracket `]` to the JSON.
     internal mutating func endArray() {
         data.append(asciiCloseSquareBracket)
         separator = asciiComma
     }
 
-    /// Append a comma `,` to the JSON.
     internal mutating func comma() {
         data.append(asciiComma)
     }
 
-    /// Append an open curly brace `{` to the JSON.
-    /// Assumes this object is part of an array of objects.
     internal mutating func startArrayObject() {
         if let s = separator {
             data.append(s)
@@ -174,26 +142,20 @@ internal struct JSONEncoder {
         separator = nil
     }
 
-    /// Append an open curly brace `{` to the JSON.
     internal mutating func startObject() {
         data.append(asciiOpenCurlyBracket)
         separator = nil
     }
 
-    /// Append a close curly brace `}` to the JSON.
     internal mutating func endObject() {
         data.append(asciiCloseCurlyBracket)
         separator = asciiComma
     }
 
-    /// Write a JSON `null` token to the output.
     internal mutating func putNullValue() {
         append(staticText: "null")
     }
 
-    /// Append a float value to the output.
-    /// This handles Nan and infinite values by
-    /// writing well-known string values.
     internal mutating func putFloatValue(value: Float) {
         if value.isNaN {
             append(staticText: "\"NaN\"")
@@ -208,9 +170,6 @@ internal struct JSONEncoder {
         }
     }
 
-    /// Append a double value to the output.
-    /// This handles Nan and infinite values by
-    /// writing well-known string values.
     internal mutating func putDoubleValue(value: Double) {
         if value.isNaN {
             append(staticText: "\"NaN\"")
@@ -225,7 +184,6 @@ internal struct JSONEncoder {
         }
     }
 
-    /// Append a UInt64 to the output (without quoting).
     private mutating func appendUInt(value: UInt64) {
         if value >= 10 {
             appendUInt(value: value / 10)
@@ -233,25 +191,19 @@ internal struct JSONEncoder {
         data.append(asciiZero + UInt8(value % 10))
     }
 
-    /// Append an Int64 to the output (without quoting).
     private mutating func appendInt(value: Int64) {
         if value < 0 {
             data.append(asciiMinus)
-            // This is the twos-complement negation of value,
-            // computed in a way that won't overflow a 64-bit
-            // signed integer.
             appendUInt(value: 1 + ~UInt64(bitPattern: value))
         } else {
             appendUInt(value: UInt64(bitPattern: value))
         }
     }
 
-    /// Write an Enum as an Int.
     internal mutating func putEnumInt(value: Int) {
         appendInt(value: Int64(Int32(truncatingIfNeeded: value)))
     }
 
-    /// Write an `Int64` using protobuf JSON quoting conventions.
     internal mutating func putQuotedInt64(value: Int64) {
         data.append(asciiDoubleQuote)
         appendInt(value: value)
@@ -262,20 +214,16 @@ internal struct JSONEncoder {
         appendInt(value: value)
     }
 
-    /// Write an `Int32` with quoting suitable for
-    /// using the value as a map key.
     internal mutating func putQuotedInt32(value: Int32) {
         data.append(asciiDoubleQuote)
         appendInt(value: Int64(value))
         data.append(asciiDoubleQuote)
     }
 
-    /// Write an `Int32` in the default format.
     internal mutating func putNonQuotedInt32(value: Int32) {
         appendInt(value: Int64(value))
     }
 
-    /// Write a `UInt64` using protobuf JSON quoting conventions.
     internal mutating func putQuotedUInt64(value: UInt64) {
         data.append(asciiDoubleQuote)
         appendUInt(value: value)
@@ -286,28 +234,22 @@ internal struct JSONEncoder {
         appendUInt(value: value)
     }
 
-    /// Write a `UInt32` with quoting suitable for
-    /// using the value as a map key.
     internal mutating func putQuotedUInt32(value: UInt32) {
         data.append(asciiDoubleQuote)
         appendUInt(value: UInt64(value))
         data.append(asciiDoubleQuote)
     }
 
-    /// Write a `UInt32` in the default format.
     internal mutating func putNonQuotedUInt32(value: UInt32) {
         appendUInt(value: UInt64(value))
     }
 
-    /// Write a `Bool` with quoting suitable for
-    /// using the value as a map key.
     internal mutating func putQuotedBoolValue(value: Bool) {
         data.append(asciiDoubleQuote)
         putNonQuotedBoolValue(value: value)
         data.append(asciiDoubleQuote)
     }
 
-    /// Write a `Bool` in the default format.
     internal mutating func putNonQuotedBoolValue(value: Bool) {
         if value {
             append(staticText: "true")
@@ -316,12 +258,9 @@ internal struct JSONEncoder {
         }
     }
 
-    /// Append a buffer with valid utf8 data as if it were a string value, escaping special
-    /// characters as needed, but assume quotes are handled be the caller.
     private mutating func appendEscapedStringValue(utf8Buffer: UnsafeRawBufferPointer) {
-        for b in utf8Buffer {
+        for unsafe b in unsafe utf8Buffer {
             switch b {
-            // Special two-byte escapes
             case 8: append(staticText: "\\b")
             case 9: append(staticText: "\\t")
             case 10: append(staticText: "\\n")
@@ -329,27 +268,21 @@ internal struct JSONEncoder {
             case 13: append(staticText: "\\r")
             case 34: append(staticText: "\\\"")
             case 92: append(staticText: "\\\\")
-            case 0...31, 127:  // Hex form for C0 control chars and DEL
+
+            case 0...31, 127:
                 append(staticText: "\\u00")
                 data.append(hexDigits[Int(b / 16)])
                 data.append(hexDigits[Int(b & 15)])
+
             default:
-                // This operates on individual UTF-8 bytes, so anything >= 0x80 is
-                // part of a multi-byte sequence and must be copied through verbatim.
-                // (The `string` overload above escapes U+0080...U+009F because it
-                // iterates scalars; a byte here in 0x80...0x9F is a continuation
-                // byte, not a C1 control, and escaping it would corrupt the UTF-8.)
                 data.append(b)
             }
         }
     }
 
-    /// Append a string value escaping special characters as needed, but assume quotes are
-    /// handled be the caller.
     private mutating func appendEscapedStringValue(string: String) {
         for c in string.unicodeScalars {
             switch c.value {
-            // Special two-byte escapes
             case 8: append(staticText: "\\b")
             case 9: append(staticText: "\\t")
             case 10: append(staticText: "\\n")
@@ -357,19 +290,24 @@ internal struct JSONEncoder {
             case 13: append(staticText: "\\r")
             case 34: append(staticText: "\\\"")
             case 92: append(staticText: "\\\\")
-            case 0...31, 127...159:  // Hex form for C0 control chars
+
+            case 0...31, 127...159:
                 append(staticText: "\\u00")
                 data.append(hexDigits[Int(c.value / 16)])
                 data.append(hexDigits[Int(c.value & 15)])
+
             case 23...126:
                 data.append(UInt8(truncatingIfNeeded: c.value))
+
             case 0x80...0x7ff:
                 data.append(0xc0 + UInt8(truncatingIfNeeded: c.value >> 6))
                 data.append(0x80 + UInt8(truncatingIfNeeded: c.value & 0x3f))
+
             case 0x800...0xffff:
                 data.append(0xe0 + UInt8(truncatingIfNeeded: c.value >> 12))
                 data.append(0x80 + UInt8(truncatingIfNeeded: (c.value >> 6) & 0x3f))
                 data.append(0x80 + UInt8(truncatingIfNeeded: c.value & 0x3f))
+
             default:
                 data.append(0xf0 + UInt8(truncatingIfNeeded: c.value >> 18))
                 data.append(0x80 + UInt8(truncatingIfNeeded: (c.value >> 12) & 0x3f))
@@ -379,56 +317,19 @@ internal struct JSONEncoder {
         }
     }
 
-    /// Append a quoted string value escaping special characters as needed.
     internal mutating func putStringValue(value: String) {
         data.append(asciiDoubleQuote)
         appendEscapedStringValue(string: value)
         data.append(asciiDoubleQuote)
     }
 
-    /// Append a bytes value using protobuf JSON Base-64 encoding.
     internal mutating func putBytesValue<Bytes: SwiftProtobufContiguousBytes>(value: Bytes) {
         data.append(asciiDoubleQuote)
-        if value.count > 0 {
-            value.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
-                if let p = body.baseAddress, body.count > 0 {
-                    var t: Int = 0
-                    var bytesInGroup: Int = 0
-                    for i in 0..<body.count {
-                        if bytesInGroup == 3 {
-                            data.append(base64Digits[(t >> 18) & 63])
-                            data.append(base64Digits[(t >> 12) & 63])
-                            data.append(base64Digits[(t >> 6) & 63])
-                            data.append(base64Digits[t & 63])
-                            t = 0
-                            bytesInGroup = 0
-                        }
-                        t = (t << 8) + Int(p[i])
-                        bytesInGroup += 1
-                    }
-                    switch bytesInGroup {
-                    case 3:
-                        data.append(base64Digits[(t >> 18) & 63])
-                        data.append(base64Digits[(t >> 12) & 63])
-                        data.append(base64Digits[(t >> 6) & 63])
-                        data.append(base64Digits[t & 63])
-                    case 2:
-                        t <<= 8
-                        data.append(base64Digits[(t >> 18) & 63])
-                        data.append(base64Digits[(t >> 12) & 63])
-                        data.append(base64Digits[(t >> 6) & 63])
-                        data.append(asciiEquals)
-                    case 1:
-                        t <<= 16
-                        data.append(base64Digits[(t >> 18) & 63])
-                        data.append(base64Digits[(t >> 12) & 63])
-                        data.append(asciiEquals)
-                        data.append(asciiEquals)
-                    default:
-                        break
-                    }
-                }
-            }
+        unsafe value.withUnsafeBytes { body in
+            var codes: [ASCII.Code] = []
+            codes.reserveCapacity((body.count + 2) / 3 * 4)
+            unsafe IETF.RFC.`4648`.Base64.encode(body.lazy.map { Byte(bitPattern: $0) }, into: &codes)
+            data.append(contentsOf: codes.lazy.map(\.underlying))
         }
         data.append(asciiDoubleQuote)
     }

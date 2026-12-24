@@ -12,21 +12,20 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 extension Google_Protobuf_Compiler_CodeGeneratorResponse {
-    /// Helper to make a response with an error.
     @available(*, deprecated, message: "Please move your plugin to the CodeGenerator interface")
     public init(error: String) {
         self.init()
         self.error = error
     }
 
-    /// Helper to make a response with a set of files
     @available(*, deprecated, message: "Please move your plugin to the CodeGenerator interface")
     public init(files: [Google_Protobuf_Compiler_CodeGeneratorResponse.File]) {
         self.init(files: files, supportedFeatures: [])
     }
 
-    /// Helper to make a response with a set of files and supported features.
     @available(*, deprecated, message: "Please move your plugin to the CodeGenerator interface")
     public init(
         files: [Google_Protobuf_Compiler_CodeGeneratorResponse.File],
@@ -39,7 +38,6 @@ extension Google_Protobuf_Compiler_CodeGeneratorResponse {
 }
 
 extension Google_Protobuf_Compiler_CodeGeneratorResponse.File {
-    /// Helper to make a Response.File with specific content.
     public init(name: String, content: String) {
         self.init()
         self.name = name

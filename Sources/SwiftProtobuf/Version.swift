@@ -12,21 +12,21 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-// Expose version information about the library.
 public struct Version {
-    /// Major version.
+}
+
+extension Version {
     public static let major = 1
-    /// Minor version.
     public static let minor = 44
-    /// Revision number.
     public static let revision = 0
 
-    /// String form of the version number.
     public static let versionString = "\(major).\(minor).\(revision)"
 }

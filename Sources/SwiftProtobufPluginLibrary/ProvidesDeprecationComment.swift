@@ -8,42 +8,34 @@
 //
 // -----------------------------------------------------------------------------
 
-import Foundation
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 
-/// Protocol that all the Descriptors conform to provide deprecation comments
+import Foundation
+internal import SwiftProtobuf
+
 public protocol ProvidesDeprecationComment {
-    /// Returns the deprecation comment to be used.
     func deprecationComment(commentPrefix: String) -> String
 }
 
-/// Protocol that a Descriptor can confirm to when only the Type controls depecation.
 public protocol SimpleProvidesDeprecationComment: ProvidesDeprecationComment {
-    /// Name used in the generated message.
     var typeName: String { get }
-    /// If the type is deprecated.
     var isDeprecated: Bool { get }
 }
 
 extension SimpleProvidesDeprecationComment {
-    /// Default implementation to provide the depectation comment.
     public func deprecationComment(commentPrefix: String) -> String {
         guard isDeprecated else { return String() }
         return "\(commentPrefix) NOTE: This \(typeName) was marked as deprecated in the .proto file\n"
     }
 }
 
-/// Protocol that a Descriptor can confirm to when the Type or the File controls depecation.
 public protocol TypeOrFileProvidesDeprecationComment: ProvidesDeprecationComment {
-    /// Name used in the generated message.
     var typeName: String { get }
-    /// If the type is deprecated.
     var isDeprecated: Bool { get }
-    /// Returns the File this conforming object is in.
     var file: FileDescriptor! { get }
 }
 
 extension TypeOrFileProvidesDeprecationComment {
-    /// Default implementation to provide the depectation comment.
     public func deprecationComment(commentPrefix: String) -> String {
         if isDeprecated {
             return "\(commentPrefix) NOTE: This \(typeName) was marked as deprecated in the .proto file.\n"
@@ -54,7 +46,6 @@ extension TypeOrFileProvidesDeprecationComment {
 }
 
 extension ProvidesDeprecationComment where Self: ProvidesSourceCodeLocation {
-    /// Helper to get the protoSourceComments combined with any depectation comment.
     public func protoSourceCommentsWithDeprecation(
         commentPrefix: String = "///",
         leadingDetachedPrefix: String? = nil

@@ -12,7 +12,8 @@
 ///
 // -----------------------------------------------------------------------------
 
-// Messages that support extensions implement this protocol
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 @preconcurrency
 public protocol ExtensibleMessage: Message {
     var _protobuf_extensionFieldValues: ExtensionFieldValueSet { get set }
@@ -39,8 +40,6 @@ extension ExtensibleMessage {
     }
 }
 
-// Additional specializations for the different types of repeated fields so
-// setting them to an empty array clears them from the map.
 extension ExtensibleMessage {
     public mutating func setExtensionValue<T>(
         ext: MessageExtension<RepeatedExtensionField<T>, Self>,
@@ -50,8 +49,7 @@ extension ExtensibleMessage {
             value.isEmpty ? nil : RepeatedExtensionField<T>(protobufExtension: ext, value: value)
     }
 
-    public mutating func setExtensionValue<T>(ext: MessageExtension<PackedExtensionField<T>, Self>, value: [T.BaseType])
-    {
+    public mutating func setExtensionValue<T>(ext: MessageExtension<PackedExtensionField<T>, Self>, value: [T.BaseType]) {
         _protobuf_extensionFieldValues[ext.fieldNumber] =
             value.isEmpty ? nil : PackedExtensionField<T>(protobufExtension: ext, value: value)
     }
@@ -66,8 +64,7 @@ extension ExtensibleMessage {
             value.isEmpty ? nil : PackedEnumExtensionField<E>(protobufExtension: ext, value: value)
     }
 
-    public mutating func setExtensionValue<M>(ext: MessageExtension<RepeatedMessageExtensionField<M>, Self>, value: [M])
-    {
+    public mutating func setExtensionValue<M>(ext: MessageExtension<RepeatedMessageExtensionField<M>, Self>, value: [M]) {
         _protobuf_extensionFieldValues[ext.fieldNumber] =
             value.isEmpty ? nil : RepeatedMessageExtensionField<M>(protobufExtension: ext, value: value)
     }

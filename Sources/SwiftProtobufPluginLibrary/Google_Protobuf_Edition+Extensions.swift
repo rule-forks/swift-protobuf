@@ -7,16 +7,16 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Extensions to `Google_Protobuf_Edition` provide some simple helpers.
 ///
 // -----------------------------------------------------------------------------
 
-import Foundation
-import SwiftProtobuf
+internal import Foundation
+public import SwiftProtobuf
 
-/// The spec for editions calls out them being ordered and comparable.
-/// https://github.com/protocolbuffers/protobuf/blob/main/docs/design/editions/edition-naming.md
 extension Google_Protobuf_Edition: Comparable {
     public static func < (lhs: Google_Protobuf_Edition, rhs: Google_Protobuf_Edition) -> Bool {
         lhs.rawValue < rhs.rawValue

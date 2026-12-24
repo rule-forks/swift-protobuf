@@ -7,28 +7,20 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Extensions to ``Message`` to support JSON encoding/decoding.
 ///
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-/// JSON encoding and decoding methods for messages.
 extension Message {
-    /// Returns a string containing the JSON serialization of the message.
-    ///
-    /// Unlike binary encoding, presence of required fields is not enforced when
-    /// serializing to JSON.
-    ///
-    /// - Returns: A string containing the JSON serialization of the message.
-    /// - Parameters:
-    ///   - options: The JSONEncodingOptions to use.
-    /// - Throws: ``SwiftProtobufError`` or ``JSONEncodingError`` if encoding fails.
     public func jsonString(
         options: JSONEncodingOptions = JSONEncodingOptions()
     ) throws -> String {
@@ -39,15 +31,6 @@ extension Message {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Returns a ``SwiftProtobufContiguousBytes`` containing the UTF-8 JSON serialization of the message.
-    ///
-    /// Unlike binary encoding, presence of required fields is not enforced when
-    /// serializing to JSON.
-    ///
-    /// - Returns: A ``SwiftProtobufContiguousBytes`` containing the JSON serialization of the message.
-    /// - Parameters:
-    ///   - options: The JSONEncodingOptions to use.
-    /// - Throws: ``SwiftProtobufError`` or ``JSONEncodingError`` if encoding fails.
     public func jsonUTF8Bytes<Bytes: SwiftProtobufContiguousBytes>(
         options: JSONEncodingOptions = JSONEncodingOptions()
     ) throws -> Bytes {
@@ -62,12 +45,6 @@ extension Message {
         return Bytes(visitor.dataResult)
     }
 
-    /// Creates a new message by decoding the given string containing a
-    /// serialized message in JSON format.
-    ///
-    /// - Parameter jsonString: The JSON-formatted string to decode.
-    /// - Parameter options: The JSONDecodingOptions to use.
-    /// - Throws: ``SwiftProtobufError`` or ``JSONDecodingError`` if decoding fails.
     public init(
         jsonString: String,
         options: JSONDecodingOptions = JSONDecodingOptions()
@@ -75,13 +52,6 @@ extension Message {
         try self.init(jsonString: jsonString, extensions: nil, options: options)
     }
 
-    /// Creates a new message by decoding the given string containing a
-    /// serialized message in JSON format.
-    ///
-    /// - Parameter jsonString: The JSON-formatted string to decode.
-    /// - Parameter extensions: An ExtensionMap for looking up extensions by name
-    /// - Parameter options: The JSONDecodingOptions to use.
-    /// - Throws: ``SwiftProtobufError`` or ``JSONDecodingError`` if decoding fails.
     public init(
         jsonString: String,
         extensions: (any ExtensionMap)? = nil,
@@ -90,21 +60,12 @@ extension Message {
         if jsonString.isEmpty {
             throw JSONDecodingError.truncated
         }
-        if let data = jsonString.data(using: String.Encoding.utf8) {
-            try self.init(jsonUTF8Bytes: data, extensions: extensions, options: options)
-        } else {
+        guard let data = jsonString.data(using: String.Encoding.utf8) else {
             throw JSONDecodingError.truncated
         }
+        try self.init(jsonUTF8Bytes: data, extensions: extensions, options: options)
     }
 
-    /// Creates a new message by decoding the given ``SwiftProtobufContiguousBytes``
-    /// containing a serialized message in JSON format, interpreting the data as UTF-8 encoded
-    /// text.
-    ///
-    /// - Parameter jsonUTF8Bytes: The JSON-formatted data to decode, represented
-    ///   as UTF-8 encoded text.
-    /// - Parameter options: The JSONDecodingOptions to use.
-    /// - Throws: ``SwiftProtobufError`` or ``JSONDecodingError`` if decoding fails.
     public init<Bytes: SwiftProtobufContiguousBytes>(
         jsonUTF8Bytes: Bytes,
         options: JSONDecodingOptions = JSONDecodingOptions()
@@ -112,40 +73,29 @@ extension Message {
         try self.init(jsonUTF8Bytes: jsonUTF8Bytes, extensions: nil, options: options)
     }
 
-    /// Creates a new message by decoding the given ``SwiftProtobufContiguousBytes``
-    /// containing a serialized message in JSON format, interpreting the data as UTF-8 encoded
-    /// text.
-    ///
-    /// - Parameter jsonUTF8Bytes: The JSON-formatted data to decode, represented
-    ///   as UTF-8 encoded text.
-    /// - Parameter extensions: The extension map to use with this decode
-    /// - Parameter options: The JSONDecodingOptions to use.
-    /// - Throws: ``SwiftProtobufError`` or ``JSONDecodingError`` if decoding fails.
     public init<Bytes: SwiftProtobufContiguousBytes>(
         jsonUTF8Bytes: Bytes,
         extensions: (any ExtensionMap)? = nil,
         options: JSONDecodingOptions = JSONDecodingOptions()
     ) throws {
         self.init()
-        try jsonUTF8Bytes.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
-            // Empty input is valid for binary, but not for JSON.
+        try unsafe jsonUTF8Bytes.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
             guard body.count > 0 else {
                 throw JSONDecodingError.truncated
             }
-            var decoder = JSONDecoder(
+            var decoder = unsafe JSONDecoder(
                 source: body,
                 options: options,
                 messageType: Self.self,
                 extensions: extensions
             )
             if decoder.scanner.skipOptionalNull() {
-                if let customCodable = Self.self as? any _CustomJSONCodable.Type,
-                    let message = try customCodable.decodedFromJSONNull()
-                {
-                    self = message as! Self
-                } else {
+                guard let customCodable = Self.self as? any _CustomJSONCodable.Type,
+                    let message = try customCodable.decodedFromJSONNull() as? Self
+                else {
                     throw JSONDecodingError.illegalNull
                 }
+                self = message
             } else {
                 try decoder.decodeFullObject(message: &self)
             }

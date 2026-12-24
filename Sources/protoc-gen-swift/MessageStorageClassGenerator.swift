@@ -13,40 +13,29 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
 
-/// Generates the `_StorageClass` used for messages that employ copy-on-write
-/// logic for some of their fields.
 class MessageStorageClassGenerator {
     private let fields: [any FieldGenerator]
 
-    /// Creates a new `MessageStorageClassGenerator`.
     init(fields: [any FieldGenerator]) {
         self.fields = fields
     }
 
-    /// Visibility of the storage within the Message.
     var storageVisibility: String {
         "fileprivate"
     }
 
-    /// If the storage wants to manually implement equality.
     var storageProvidesEqualTo: Bool { false }
 
-    /// Generates the full code for the storage class.
-    ///
-    /// - Parameter p: The code printer.
     func generateTypeDeclaration(printer p: inout CodePrinter) {
         p.print("fileprivate class _StorageClass {")
         p.withIndentation { p in
             generateStoredProperties(printer: &p)
-            // Generate a default instance to be used so the heap allocation is
-            // delayed until mutation is needed. This is the largest savings when
-            // the message is used as a field in another message as it causes
-            // returning the default to not require that heap allocation, i.e. -
-            // readonly usage never causes the allocation.
             p.print(
                 """
 
@@ -65,7 +54,6 @@ class MessageStorageClassGenerator {
         p.print("}")
     }
 
-    /// Generated the uniqueStorage() implementation.
     func generateUniqueStorage(printer p: inout CodePrinter) {
         p.print("\(storageVisibility) mutating func _uniqueStorage() -> _StorageClass {")
         p.withIndentation { p in
@@ -80,21 +68,14 @@ class MessageStorageClassGenerator {
     }
 
     func generatePreTraverse(printer p: inout CodePrinter) {
-        // Nothing
     }
 
-    /// Generates the stored properties for the storage class.
-    ///
-    /// - Parameter p: The code printer.
     private func generateStoredProperties(printer p: inout CodePrinter) {
         for f in fields {
             f.generateStorage(printer: &p)
         }
     }
 
-    /// Generates the `init(copying:)` method of the storage class.
-    ///
-    /// - Parameter p: The code printer.
     private func generateClone(printer p: inout CodePrinter) {
         p.print("init(copying source: _StorageClass) {")
         p.withIndentation { p in
@@ -106,13 +87,11 @@ class MessageStorageClassGenerator {
     }
 }
 
-/// Custom generator for storage of an google.protobuf.Any.
 class AnyMessageStorageClassGenerator: MessageStorageClassGenerator {
     override var storageVisibility: String { "internal" }
     override var storageProvidesEqualTo: Bool { true }
 
     override func generateTypeDeclaration(printer p: inout CodePrinter) {
-        // Just need an alias to the hand coded Storage.
         p.print("typealias _StorageClass = AnyMessageStorage")
     }
 

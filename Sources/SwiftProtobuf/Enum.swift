@@ -7,6 +7,8 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Generated enums conform to SwiftProtobuf.Enum
 ///
@@ -15,27 +17,12 @@
 ///
 // -----------------------------------------------------------------------------
 
-/// Generated enum types conform to this protocol.
 @preconcurrency
 public protocol Enum: RawRepresentable, Hashable, Sendable {
-    /// Creates a new instance of the enum initialized to its default value.
     init()
 
-    /// Creates a new instance of the enum from the given raw integer value.
-    ///
-    /// For proto2 enums, this initializer will fail if the raw value does not
-    /// correspond to a valid enum value. For proto3 enums, this initializer never
-    /// fails; unknown values are created as instances of the `UNRECOGNIZED` case.
-    ///
-    /// - Parameter rawValue: The raw integer value from which to create the enum
-    ///   value.
     init?(rawValue: Int)
 
-    /// The raw integer value of the enum value.
-    ///
-    /// For a recognized enum case, this is the integer value of the case as
-    /// defined in the .proto file. For `UNRECOGNIZED` cases in proto3, this is
-    /// the value that was originally decoded.
     var rawValue: Int { get }
 }
 
@@ -44,8 +31,6 @@ extension Enum {
         hasher.combine(rawValue)
     }
 
-    /// Internal convenience property representing the name of the enum value (or
-    /// `nil` if it is an `UNRECOGNIZED` value or doesn't provide names).
     package var name: _NameMap.Name? {
         guard let nameProviding = Self.self as? any _ProtoNameProviding.Type else {
             return nil
@@ -53,8 +38,6 @@ extension Enum {
         return nameProviding._protobuf_nameMap.names(for: rawValue)?.proto
     }
 
-    /// Internal convenience property representing the JSON name of the enum value (or
-    /// `nil` if it is an `UNRECOGNIZED` value or doesn't provide names).
     package var jsonName: _NameMap.Name? {
         guard let nameProviding = Self.self as? any _ProtoNameProviding.Type else {
             return nil
@@ -62,10 +45,6 @@ extension Enum {
         return nameProviding._protobuf_nameMap.names(for: rawValue)?.json
     }
 
-    /// Internal convenience initializer that returns the enum value with the
-    /// given JSON name, if it provides names.
-    ///
-    /// - Parameter name: The JSON name of the enum case.
     internal init?(forJSONName name: String) {
         guard let nameProviding = Self.self as? any _ProtoNameProviding.Type,
             let number = nameProviding._protobuf_nameMap.number(forJSONName: name)
@@ -75,26 +54,18 @@ extension Enum {
         self.init(rawValue: number)
     }
 
-    /// Internal convenience initializer that returns the enum value with the
-    /// given JSON name, if it provides names.
-    ///
-    /// - Parameter rawUTF8: Buffer holding the UTF-8 bytes of the desired JSON name.
     internal init?(forJSONName rawUTF8: UnsafeRawBufferPointer) {
         guard let nameProviding = Self.self as? any _ProtoNameProviding.Type,
-            let number = nameProviding._protobuf_nameMap.number(forJSONName: rawUTF8)
+            let number = unsafe nameProviding._protobuf_nameMap.number(forJSONName: rawUTF8)
         else {
             return nil
         }
         self.init(rawValue: number)
     }
 
-    /// Internal convenience initializer that returns the enum value with the
-    /// given proto name, if it provides names.
-    ///
-    /// - Parameter rawUTF8: Buffer holding the UTF-8 bytes of the desired proto name.
     internal init?(forProtoName rawUTF8: UnsafeRawBufferPointer) {
         guard let nameProviding = Self.self as? any _ProtoNameProviding.Type,
-            let number = nameProviding._protobuf_nameMap.number(forProtoName: rawUTF8)
+            let number = unsafe nameProviding._protobuf_nameMap.number(forProtoName: rawUTF8)
         else {
             return nil
         }

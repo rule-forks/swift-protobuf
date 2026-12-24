@@ -13,25 +13,24 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
 #if !os(WASI)
-#if canImport(Dispatch)
-import Dispatch
-private let knownTypesQueue =
-    DispatchQueue(
-        label: "org.swift.protobuf.typeRegistry",
-        attributes: .concurrent
-    )
+    #if canImport(Dispatch)
+        import Dispatch
+        private let knownTypesQueue =
+            DispatchQueue(
+                label: "org.swift.protobuf.typeRegistry",
+                attributes: .concurrent
+            )
+    #endif
 #endif
-#endif
-
-// TODO: Should these first four be exposed as methods to go with
-// the general registry support?
 
 internal func buildTypeURL(forMessage message: any Message, typePrefix: String) -> String {
     var url = typePrefix
@@ -61,9 +60,6 @@ internal func typeName(fromURL s: String) -> String {
     return String(s[typeStart..<s.endIndex])
 }
 
-// This is adapted from SwiftNIO so sendable checks don't flag issues with
-// `knownTypes`. Another options would be something like NIO's `LockedValueBox`
-// or moving the entire handling to a Task.
 private final class UnsafeMutableTransferBox<Wrapped> {
     var wrappedValue: Wrapped
     init(_ wrappedValue: Wrapped) {
@@ -73,9 +69,7 @@ private final class UnsafeMutableTransferBox<Wrapped> {
 
 extension UnsafeMutableTransferBox: @unchecked Sendable {}
 
-// All access to this should be done on `knownTypesQueue`.
 private let knownTypes: UnsafeMutableTransferBox<[String: any Message.Type]> = .init([
-    // Seeded with the Well Known Types.
     "google.protobuf.Any": Google_Protobuf_Any.self,
     "google.protobuf.BoolValue": Google_Protobuf_BoolValue.self,
     "google.protobuf.BytesValue": Google_Protobuf_BytesValue.self,
@@ -97,46 +91,14 @@ private let knownTypes: UnsafeMutableTransferBox<[String: any Message.Type]> = .
 
 extension Google_Protobuf_Any {
 
-    /// Register a message type so that Any objects can use
-    /// them for decoding contents.
-    ///
-    /// This is currently only required in two cases:
-    ///
-    /// * When decoding Protobuf Text format.  Currently,
-    ///   Any objects do not defer deserialization from Text
-    ///   format.  Depending on how the Any objects are stored
-    ///   in text format, the Any object may need to look up
-    ///   the message type in order to deserialize itself.
-    ///
-    /// * When re-encoding an Any object into a different
-    ///   format than it was decoded from.  For example, if
-    ///   you decode a message containing an Any object from
-    ///   JSON format and then re-encode the message into Protobuf
-    ///   Binary format, the Any object will need to complete the
-    ///   deferred deserialization of the JSON object before it
-    ///   can re-encode.
-    ///
-    /// Note that well-known types are pre-registered for you and
-    /// you do not need to register them from your code.
-    ///
-    /// Also note that this is not needed if you only decode and encode
-    /// to and from the same format.
-    ///
-    /// Returns: true if the type was registered, false if something
-    ///   else was already registered for the messageName.
     @discardableResult public static func register(messageType: any Message.Type) -> Bool {
         let messageTypeName = messageType.protoMessageName
         guard !messageTypeName.isEmpty else {
-            // If the message name was hidden during generation, we can't
-            // register the message.
             return false
         }
         var result: Bool = false
         execute(flags: .barrier) {
             if let alreadyRegistered = knownTypes.wrappedValue[messageTypeName] {
-                // Success/failure when something was already registered is
-                // based on if they are registering the same class or trying
-                // to register a different type
                 result = alreadyRegistered == messageType
             } else {
                 knownTypes.wrappedValue[messageTypeName] = messageType
@@ -147,13 +109,11 @@ extension Google_Protobuf_Any {
         return result
     }
 
-    /// Returns the Message.Type expected for the given type URL.
     public static func messageType(forTypeURL url: String) -> (any Message.Type)? {
         let messageTypeName = typeName(fromURL: url)
         return messageType(forMessageName: messageTypeName)
     }
 
-    /// Returns the Message.Type expected for the given proto message name.
     public static func messageType(forMessageName name: String) -> (any Message.Type)? {
         var result: (any Message.Type)?
         execute(flags: .none) {
@@ -171,17 +131,18 @@ private enum DispatchFlags {
 
 private func execute(flags: DispatchFlags, _ closure: () -> Void) {
     #if !os(WASI)
-    switch flags {
-    case .barrier:
-        knownTypesQueue.sync(flags: .barrier) {
-            closure()
+        switch flags {
+        case .barrier:
+            knownTypesQueue.sync(flags: .barrier) {
+                closure()
+            }
+
+        case .none:
+            knownTypesQueue.sync {
+                closure()
+            }
         }
-    case .none:
-        knownTypesQueue.sync {
-            closure()
-        }
-    }
     #else
-    closure()
+        closure()
     #endif
 }

@@ -7,18 +7,14 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
-///
-/// This class represents a single Oneof in the proto and generates an efficient
-/// algebraic enum to store it in memory.
-///
-// -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
 
 class OneofGenerator {
-    /// Custom FieldGenerator that caches come calculated strings, and bridges
-    /// all methods over to the OneofGenerator.
     class MemberFieldGenerator: FieldGeneratorBase, FieldGenerator {
         private weak var oneof: OneofGenerator!
         private(set) var group: Int
@@ -34,18 +30,17 @@ class OneofGenerator {
             switch fieldDescriptor.type {
             case .group, .message:
                 return true
+
             default:
                 return false
             }
         }
 
-        // Only valid on message fields.
         var messageType: Descriptor? { fieldDescriptor.messageType }
 
         init(descriptor: FieldDescriptor, generatorOptions: GeneratorOptions, namer: SwiftProtobufNamer) {
             precondition(descriptor.oneofIndex != nil)
 
-            // Set after creation.
             oneof = nil
             group = -1
 
@@ -69,8 +64,6 @@ class OneofGenerator {
             self.group = group
         }
 
-        // MARK: Forward all the FieldGenerator methods to the OneofGenerator
-
         func generateInterface(printer p: inout CodePrinter) {
             oneof.generateInterface(printer: &p, field: self)
         }
@@ -92,7 +85,6 @@ class OneofGenerator {
         }
 
         func generateRequiredFieldCheck(printer p: inout CodePrinter) {
-            // Oneof members are all optional, so no need to forward this.
         }
 
         func generateIsInitializedCheck(printer p: inout CodePrinter) {
@@ -115,7 +107,6 @@ class OneofGenerator {
 
     private let fields: [MemberFieldGenerator]
     private let fieldsSortedByNumber: [MemberFieldGenerator]
-    // The fields in number order and group into ranges as they are grouped in the parent.
     private let fieldSortedGrouped: [[MemberFieldGenerator]]
     private let swiftRelativeName: String
     private let swiftFullName: String
@@ -159,10 +150,6 @@ class OneofGenerator {
         }
         fieldsSortedByNumber = fields.sorted { $0.number < $1.number }
 
-        // Bucked these fields in continuous chunks based on the other fields
-        // in the parent and the parent's extension ranges. Insert the `start`
-        // from each extension range as an easy way to check for them being
-        // mixed in between the fields.
         var parentNumbers = descriptor.containingType.fields.map { Int($0.number) }
         parentNumbers.append(
             contentsOf: descriptor.containingType._normalizedExtensionRanges.map { Int($0.lowerBound) }
@@ -190,7 +177,6 @@ class OneofGenerator {
         }
         self.fieldSortedGrouped = grouped
 
-        // Now that self is fully initialized, set the parent references.
         var group = 0
         for g in fieldSortedGrouped {
             for f in g {
@@ -214,19 +200,15 @@ class OneofGenerator {
         let enumDecl =
             "\(visibility)nonisolated enum \(swiftRelativeName): Equatable, Sendable {"
 
-        // Repeat the comment from the oneof to provide some context
-        // to this enum we generated.
         p.print(
             "",
             "\(comments)\(generatorOptions.enumAnnotation)\(enumDecl)"
         )
         p.withIndentation { p in
-            // Oneof case for each ivar
             for f in fields {
                 p.print("\(f.comments)case \(f.swiftName)(\(f.swiftType))")
             }
 
-            // A helper for isInitialized
             let fieldsToCheck = fields.filter {
                 $0.isGroupOrMessage && $0.messageType!.containsRequiredFields()
             }
@@ -259,7 +241,6 @@ class OneofGenerator {
                             )
                             p.print("}()")
                         }
-                        // If there were other cases, add a default.
                         if fieldsToCheck.count != fields.count {
                             p.print("default: return true")
                         }
@@ -292,18 +273,12 @@ class OneofGenerator {
         }
     }
 
-    // MARK: Things brindged from MemberFieldGenerator
-
     func generateInterface(printer p: inout CodePrinter, field: MemberFieldGenerator) {
-        // First field causes the oneof enum to get generated.
         if field === fields.first {
             gerenateOneofEnumProperty(printer: &p)
         }
 
         let getter = usesHeapStorage ? "_storage.\(underscoreSwiftFieldName)" : swiftFieldName
-        // Within `set` below, if the oneof name was "newValue" then it has to
-        // be qualified with `self.` to avoid the collision with the setter
-        // parameter.
         let setter =
             usesHeapStorage
             ? "_uniqueStorage().\(underscoreSwiftFieldName)"
@@ -330,19 +305,15 @@ class OneofGenerator {
     }
 
     func generateStorage(printer p: inout CodePrinter, field: MemberFieldGenerator) {
-        // First field causes the output.
         guard field === fields.first else { return }
 
         if usesHeapStorage {
             p.print("var \(underscoreSwiftFieldName): \(swiftFullName)?")
         } else {
-            // When not using heap storage, no extra storage is needed because
-            // the public property for the oneof is the storage.
         }
     }
 
     func generateStorageClassClone(printer p: inout CodePrinter, field: MemberFieldGenerator) {
-        // First field causes the output.
         guard field === fields.first else { return }
 
         p.print("\(underscoreSwiftFieldName) = source.\(underscoreSwiftFieldName)")
@@ -353,10 +324,6 @@ class OneofGenerator {
         p.withIndentation { p in
             let hadValueTest: String
             if field.isGroupOrMessage {
-                // Messages need to fetch the current value so new fields are merged into the existing
-                // value. The stored property is cleared so that `v` holds the only reference to the
-                // existing message while merging; otherwise each repeated occurrence of the field
-                // would copy it.
                 p.print(
                     "var v: \(field.swiftType)?",
                     "var hadOneofValue = false",
@@ -389,7 +356,6 @@ class OneofGenerator {
     var generateTraverseUsesLocals: Bool { true }
 
     func generateTraverse(printer p: inout CodePrinter, field: MemberFieldGenerator) {
-        // First field in the group causes the output.
         let group = fieldSortedGrouped[field.group]
         guard field === group.first else { return }
 
@@ -404,9 +370,6 @@ class OneofGenerator {
             let maxCasesInSwitch = generatorOptions.maxCasesInSwitch
             p.print("switch \(storedProperty) {")
             for (idx, f) in group.enumerated() {
-                // Break up the switch stmt if we're past the limit.
-                // Only necessary with single group because we already
-                // use a default case with multiple groups
                 if isOnlyGroup, idx > 0, (idx % maxCasesInSwitch) == 0 {
                     p.print(
                         "default: break",
@@ -422,11 +385,8 @@ class OneofGenerator {
                 p.print("}()")
             }
             if isOnlyGroup && group.count <= maxCasesInSwitch {
-                // Cover not being set.
                 p.print("case nil: break")
             } else {
-                // Either we broke up the switch stmt or
-                // multiple groups, cover other cases (or not being set).
                 p.print("default: break")
             }
             p.print("}")
@@ -434,7 +394,6 @@ class OneofGenerator {
     }
 
     func generateFieldComparison(printer p: inout CodePrinter, field: MemberFieldGenerator) {
-        // First field causes the output.
         guard field === fields.first else { return }
 
         let lhsProperty: String
@@ -451,10 +410,8 @@ class OneofGenerator {
     }
 
     func generateIsInitializedCheck(printer p: inout CodePrinter, field: MemberFieldGenerator) {
-        // First field causes the output.
         guard field === fields.first else { return }
 
-        // Confirm there is message field with required fields.
         let firstRequired = fields.first {
             $0.isGroupOrMessage && $0.messageType!.containsRequiredFields()
         }

@@ -8,11 +8,10 @@
 //
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 
-/// The protoc parser emits byte literals using an escaped C convention.
-/// Fortunately, it uses only a limited subset of the C escapse:
-///  \n\r\t\\\'\" and three-digit octal escapes but nothing else.
 func escapedToDataLiteral(_ s: String) -> String {
     if s.isEmpty {
         return "Data()"
@@ -39,24 +38,28 @@ func escapedToDataLiteral(_ s: String) -> String {
                 out += separator
                 out += "10"
                 separator = ", "
+
             case 114:
                 out += separator
                 out += "13"
                 separator = ", "
+
             case 116:
                 out += separator
                 out += "9"
                 separator = ", "
+
             case 48..<56:
-                octal = 2  // 2 more digits
+                octal = 2
                 octalAccumulator = Int(c) - 48
+
             default:
                 out += separator
                 out += "\(c)"
                 separator = ", "
             }
             escape = false
-        } else if c == 92 {  // backslash
+        } else if c == 92 {
             escape = true
         } else {
             out += separator
@@ -68,8 +71,6 @@ func escapedToDataLiteral(_ s: String) -> String {
     return out
 }
 
-/// Generate a Swift string literal suitable for including in
-/// source code
 private let hexdigits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
 
 func stringToEscapedStringLiteral(_ s: String) -> String {
@@ -81,15 +82,19 @@ func stringToEscapedStringLiteral(_ s: String) -> String {
         switch c.value {
         case 0:
             out += "\\0"
+
         case 1..<32:
             let n = Int(c.value)
             let hex1 = hexdigits[(n >> 4) & 15]
             let hex2 = hexdigits[n & 15]
             out += "\\u{" + hex1 + hex2 + "}"
+
         case 34:
             out += "\\\""
+
         case 92:
             out += "\\\\"
+
         default:
             out.append(String(c))
         }

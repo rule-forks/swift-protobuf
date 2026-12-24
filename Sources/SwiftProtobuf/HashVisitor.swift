@@ -13,22 +13,17 @@
 ///
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
 private let i_2166136261 = Int(bitPattern: 2_166_136_261)
 private let i_16777619 = Int(16_777_619)
 
-/// Computes the hash of a message by visiting its fields recursively.
-///
-/// Note that because this visits every field, it has the potential to be slow
-/// for large or deeply nested messages. Users who need to use such messages as
-/// dictionary keys or set members can use a wrapper struct around the message
-/// and use a custom Hashable implementation that looks at the subset of the
-/// message fields they want to include.
 internal struct HashVisitor: Visitor {
 
     internal private(set) var hasher: Hasher
@@ -36,6 +31,9 @@ internal struct HashVisitor: Visitor {
     init(_ hasher: Hasher) {
         self.hasher = hasher
     }
+}
+
+extension HashVisitor {
 
     mutating func visitUnknown(bytes: Data) throws {
         hasher.combine(bytes)

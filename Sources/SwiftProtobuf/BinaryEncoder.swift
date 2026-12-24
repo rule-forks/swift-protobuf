@@ -7,6 +7,8 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Core support for protobuf binary encoding.  Note that this is built
 /// on the general traversal machinery.
@@ -14,57 +16,63 @@
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
-/// Encoder for Binary Protocol Buffer format
+@safe
 internal struct BinaryEncoder {
     private var pointer: UnsafeMutableRawPointer
-    private var buffer: UnsafeMutableRawBufferPointer
+    private let start: UnsafeMutableRawPointer
+    private let buffer: UnsafeMutableRawBufferPointer
 
     init(forWritingInto buffer: UnsafeMutableRawBufferPointer) {
-        self.buffer = buffer
-        self.pointer = buffer.baseAddress!
+        unsafe self.buffer = unsafe buffer
+        guard let start = buffer.baseAddress else { preconditionFailure("the buffer has no memory") }
+        unsafe self.start = unsafe start
+        unsafe self.pointer = unsafe start
     }
+}
+
+extension BinaryEncoder {
 
     private mutating func append(_ byte: UInt8) {
-        pointer.storeBytes(of: byte, as: UInt8.self)
-        pointer = pointer.advanced(by: 1)
+        unsafe pointer.storeBytes(of: byte, as: UInt8.self)
+        unsafe pointer = unsafe pointer.advanced(by: 1)
     }
 
     private mutating func append<Bytes: SwiftProtobufContiguousBytes>(contentsOf bytes: Bytes) {
-        bytes.withUnsafeBytes { dataPointer in
+        unsafe bytes.withUnsafeBytes { dataPointer in
             if let baseAddress = dataPointer.baseAddress, dataPointer.count > 0 {
-                pointer.copyMemory(from: baseAddress, byteCount: dataPointer.count)
+                unsafe pointer.copyMemory(from: baseAddress, byteCount: dataPointer.count)
                 advance(dataPointer.count)
             }
         }
     }
 
     internal var used: Int {
-        buffer.baseAddress!.distance(to: pointer)
+        unsafe start.distance(to: pointer)
     }
 
     internal var remainder: UnsafeMutableRawBufferPointer {
-        UnsafeMutableRawBufferPointer(
+        unsafe UnsafeMutableRawBufferPointer(
             start: pointer,
             count: buffer.count - used
         )
     }
 
     internal mutating func advance(_ bytes: Int) {
-        pointer = pointer.advanced(by: bytes)
+        unsafe pointer = unsafe pointer.advanced(by: bytes)
     }
 
     @discardableResult
     private mutating func append(contentsOf bufferPointer: UnsafeRawBufferPointer) -> Int {
         let count = bufferPointer.count
         if let baseAddress = bufferPointer.baseAddress, count > 0 {
-            pointer.copyMemory(from: baseAddress, byteCount: count)
+            unsafe pointer.copyMemory(from: baseAddress, byteCount: count)
         }
-        pointer = pointer.advanced(by: count)
+        unsafe pointer = unsafe pointer.advanced(by: count)
         return count
     }
 
@@ -109,46 +117,43 @@ internal struct BinaryEncoder {
     mutating func putFixedUInt64(value: UInt64) {
         var v = value.littleEndian
         let n = MemoryLayout<UInt64>.size
-        pointer.copyMemory(from: &v, byteCount: n)
-        pointer = pointer.advanced(by: n)
+        unsafe pointer.copyMemory(from: &v, byteCount: n)
+        unsafe pointer = unsafe pointer.advanced(by: n)
     }
 
     mutating func putFixedUInt32(value: UInt32) {
         var v = value.littleEndian
         let n = MemoryLayout<UInt32>.size
-        pointer.copyMemory(from: &v, byteCount: n)
-        pointer = pointer.advanced(by: n)
+        unsafe pointer.copyMemory(from: &v, byteCount: n)
+        unsafe pointer = unsafe pointer.advanced(by: n)
     }
 
     mutating func putFloatValue(value: Float) {
         let n = MemoryLayout<Float>.size
         var v = value.bitPattern.littleEndian
-        pointer.copyMemory(from: &v, byteCount: n)
-        pointer = pointer.advanced(by: n)
+        unsafe pointer.copyMemory(from: &v, byteCount: n)
+        unsafe pointer = unsafe pointer.advanced(by: n)
     }
 
     mutating func putDoubleValue(value: Double) {
         let n = MemoryLayout<Double>.size
         var v = value.bitPattern.littleEndian
-        pointer.copyMemory(from: &v, byteCount: n)
-        pointer = pointer.advanced(by: n)
+        unsafe pointer.copyMemory(from: &v, byteCount: n)
+        unsafe pointer = unsafe pointer.advanced(by: n)
     }
 
-    // Write a string field, including the leading index/tag value.
     mutating func putStringValue(value: String) {
         let utf8 = value.utf8
-        // If the String does not support an internal representation in a form
-        // of contiguous storage, body is not called and nil is returned.
         let isAvailable = utf8.withContiguousStorageIfAvailable { (body: UnsafeBufferPointer<UInt8>) -> Int in
             putVarInt(value: body.count)
-            return append(contentsOf: UnsafeRawBufferPointer(body))
+            return unsafe append(contentsOf: UnsafeRawBufferPointer(body))
         }
         if isAvailable == nil {
             let count = utf8.count
             putVarInt(value: count)
             for b in utf8 {
-                pointer.storeBytes(of: b, as: UInt8.self)
-                pointer = pointer.advanced(by: 1)
+                unsafe pointer.storeBytes(of: b, as: UInt8.self)
+                unsafe pointer = unsafe pointer.advanced(by: 1)
             }
         }
     }

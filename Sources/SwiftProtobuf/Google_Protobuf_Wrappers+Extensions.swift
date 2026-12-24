@@ -7,6 +7,8 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Extensions to the well-known types in wrapper.proto that customize the JSON
 /// format of those messages and provide convenience initializers from literals.
@@ -14,25 +16,19 @@
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    public import FoundationEssentials
 #else
-import Foundation
+    public import Foundation
 #endif
 
-/// Internal protocol that minimizes the code duplication across the multiple
-/// wrapper types extended below.
 protocol ProtobufWrapper {
 
-    /// The wrapped protobuf type (for example, `ProtobufDouble`).
     associatedtype WrappedType: FieldType
 
-    /// Exposes the generated property to the extensions here.
     var value: WrappedType.BaseType { get set }
 
-    /// Exposes the parameterless initializer to the extensions here.
     init()
 
-    /// Creates a new instance of the wrapper with the given value.
     init(_ value: WrappedType.BaseType)
 }
 
@@ -61,16 +57,12 @@ extension Google_Protobuf_DoubleValue:
     }
 
     func encodedJSONString(options: JSONEncodingOptions) throws -> String {
-        if value.isFinite {
-            // Swift 4.2 and later guarantees that this is accurate
-            // enough to parse back to the exact value on the other end.
-            return value.description
-        } else {
-            // Protobuf-specific handling of NaN and infinities
+        guard value.isFinite else {
             var encoder = JSONEncoder()
             encoder.putDoubleValue(value: value)
             return encoder.stringResult
         }
+        return value.description
     }
 }
 
@@ -91,16 +83,12 @@ extension Google_Protobuf_FloatValue:
     }
 
     func encodedJSONString(options: JSONEncodingOptions) throws -> String {
-        if value.isFinite {
-            // Swift 4.2 and later guarantees that this is accurate
-            // enough to parse back to the exact value on the other end.
-            return value.description
-        } else {
-            // Protobuf-specific handling of NaN and infinities
+        guard value.isFinite else {
             var encoder = JSONEncoder()
             encoder.putFloatValue(value: value)
             return encoder.stringResult
         }
+        return value.description
     }
 }
 

@@ -7,21 +7,34 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
-///
-/// Each instance of ExtensionGenerator represents a single Proto2 extension
-/// and contains the logic necessary to emit the various required sources.
-/// Note that this wraps the same FieldDescriptorProto used by MessageFieldGenerator,
-/// even though the Swift source emitted is very, very different.
-///
-// -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobuf
 import SwiftProtobufPluginLibrary
 
-/// Provides the generation for extensions in a file.
 class ExtensionSetGenerator {
 
-    /// Private helper used for the ExtensionSetGenerator.
+    private let fileDescriptor: FileDescriptor
+    private let generatorOptions: GeneratorOptions
+    private let namer: SwiftProtobufNamer
+
+    private var extensions: [ExtensionGenerator] = []
+
+    init(
+        fileDescriptor: FileDescriptor,
+        generatorOptions: GeneratorOptions,
+        namer: SwiftProtobufNamer
+    ) {
+        self.fileDescriptor = fileDescriptor
+        self.generatorOptions = generatorOptions
+        self.namer = namer
+    }
+}
+
+extension ExtensionSetGenerator {
+
     private class ExtensionGenerator {
         let fieldDescriptor: FieldDescriptor
         let generatorOptions: GeneratorOptions
@@ -67,9 +80,6 @@ class ExtensionSetGenerator {
             let visibility = generatorOptions.visibilitySourceSnippet
             let isFileScope = fieldDescriptor.extensionScope == nil
             let scope = isFileScope ? "" : "static "
-            // File-scope extension declarations are emitted as top-level `let`s,
-            // so they need `nonisolated` directly. When nested in an extension
-            // block, the surrounding `nonisolated extension` already covers them.
             let nonisolated = isFileScope ? "nonisolated " : ""
             let traitsType = fieldDescriptor.traitsType(namer: namer)
             let swiftRelativeExtensionName = namer.relativeName(extensionField: fieldDescriptor)
@@ -100,8 +110,6 @@ class ExtensionSetGenerator {
             let extensionNames = namer.messagePropertyNames(extensionField: fieldDescriptor)
             let defaultValue = fieldDescriptor.swiftDefaultValue(namer: namer)
 
-            // ExtensionSetGenerator provides the context to write out the properties.
-
             p.print(
                 "",
                 "\(comments)\(visibility)var \(extensionNames.value): \(apiType) {"
@@ -112,8 +120,6 @@ class ExtensionSetGenerator {
             )
             p.print("}")
 
-            // Repeated extension fields can use .isEmpty and clear by setting to the empty list.
-            // Everything else gets a "has" helper.
             if !fieldDescriptor.isRepeated {
                 p.print(
                     "/// Returns true if extension `\(swiftFullExtensionName)`\n/// has been explicitly set.",
@@ -133,25 +139,7 @@ class ExtensionSetGenerator {
         }
     }
 
-    private let fileDescriptor: FileDescriptor
-    private let generatorOptions: GeneratorOptions
-    private let namer: SwiftProtobufNamer
-
-    // The order of these is as they are created, so it keeps them grouped by
-    // where they were declared.
-    private var extensions: [ExtensionGenerator] = []
-
     var isEmpty: Bool { extensions.isEmpty }
-
-    init(
-        fileDescriptor: FileDescriptor,
-        generatorOptions: GeneratorOptions,
-        namer: SwiftProtobufNamer
-    ) {
-        self.fileDescriptor = fileDescriptor
-        self.generatorOptions = generatorOptions
-        self.namer = namer
-    }
 
     func add(extensionFields: [FieldDescriptor]) {
         for e in extensionFields {
@@ -179,25 +167,15 @@ class ExtensionSetGenerator {
             """
         )
 
-        // Reorder the list so they are grouped by the Message being extended, but
-        // maintaining the order they were within the file within those groups.
         let grouped: [ExtensionGenerator] = extensions.enumerated().sorted {
-            // When they extend the same Message, use the original order.
             if $0.element.containingTypeSwiftFullName == $1.element.containingTypeSwiftFullName {
                 return $0.offset < $1.offset
             }
-            // Otherwise, sort by the Message being extended.
             return $0.element.containingTypeSwiftFullName < $1.element.containingTypeSwiftFullName
         }.map {
-            // Now strip off the original index to just get the list of ExtensionGenerators
-            // again.
             $0.element
         }
 
-        // Loop through the group list and each time a new containing type is hit,
-        // generate the Swift Extension block. This way there is only one Swift
-        // Extension for each Message rather then one for every extension.  This make
-        // the file a little easier to navigate.
         var currentType: String = ""
         for e in grouped {
             if currentType != e.containingTypeSwiftFullName {

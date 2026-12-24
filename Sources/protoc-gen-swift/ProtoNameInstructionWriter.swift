@@ -8,24 +8,24 @@
 //
 // -----------------------------------------------------------------------------
 
-import SwiftProtobuf
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+public import SwiftProtobuf
 import SwiftProtobufPluginLibrary
 
-/// A convenience wrapper that adds operations to write `ProtoNameInstruction`s and their operands
-/// into bytecode streams.
 package struct ProtoNameInstructionWriter {
     package private(set) var bytecode = BytecodeWriter<ProtoNameInstruction>()
 
-    /// The previous field or case number written to the stream, which is used to compute deltas.
     private var previousNumber: Int32? = nil
 
-    /// Indicates whether the parameterless `NameMap` initializer can be use because no instructions
-    /// were written to the bytecode stream.
+    package init() {}
+}
+
+extension ProtoNameInstructionWriter {
+
     var shouldUseEmptyNameMapInitializer: Bool {
         !bytecode.hasData
     }
-
-    package init() {}
 
     package mutating func writeSame(number: Int32, name: String) {
         let delta = delta(updatingToNextNumber: number)
@@ -95,17 +95,12 @@ package struct ProtoNameInstructionWriter {
         bytecode.writeInt32(range.upperBound - range.lowerBound)
     }
 
-    /// Returns the delta between the given field/case number and the previous number, updating the
-    /// previous number afterwards to the new value.
     private mutating func delta(updatingToNextNumber number: Int32) -> Int32 {
         guard let previousNumber else {
             previousNumber = number
             return number
         }
         precondition(number >= previousNumber, "field/case numbers must be written in ascending order")
-        // The gap between two numbers can be wider than `Int32.max` (e.g., from `Int32.min` to `0`),
-        // so let the delta wrap around. The runtime undoes this with a wrapping add, which recovers
-        // the exact number because numbers are always written in ascending order.
         let delta = number &- previousNumber
         self.previousNumber = number
         return delta

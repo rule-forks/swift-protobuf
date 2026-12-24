@@ -4,7 +4,7 @@ import PackagePlugin
 @main
 struct SwiftProtobufPlugin {
     /// Errors thrown by the `SwiftProtobufPlugin`
-    enum PluginError: Error, CustomStringConvertible {
+    enum PluginError: Swift.Error, CustomStringConvertible {
         /// Indicates that the target where the plugin was applied to was not `SourceModuleTarget`.
         case invalidTarget(String)
         /// Indicates that the file extension of an input file was not `.proto`.
@@ -14,11 +14,13 @@ struct SwiftProtobufPlugin {
 
         var description: String {
             switch self {
-            case let .invalidTarget(target):
+            case .invalidTarget(let target):
                 return "Expected a SwiftSourceModuleTarget but got '\(target)'."
-            case let .invalidInputFileExtension(path):
+
+            case .invalidInputFileExtension(let path):
                 return "The input file '\(path)' does not have a '.proto' extension."
-            case let .noConfigFound(path):
+
+            case .noConfigFound(let path):
                 return """
                     No configuration file found named '\(path)'. The file must not be listed in the \
                     'exclude:' argument for the target in Package.swift.
@@ -44,10 +46,13 @@ struct SwiftProtobufPlugin {
                     switch rawValue.lowercased() {
                     case "internal":
                         self = .internal
+
                     case "public":
                         self = .public
+
                     case "package":
                         self = .package
+
                     default:
                         return nil
                     }
@@ -66,10 +71,13 @@ struct SwiftProtobufPlugin {
                     switch rawValue.lowercased() {
                     case "fullpath", "full_path":
                         self = .fullPath
+
                     case "pathtounderscores", "path_to_underscores":
                         self = .pathToUnderscores
+
                     case "droppath", "drop_path":
                         self = .dropPath
+
                     default:
                         return nil
                     }
@@ -88,10 +96,13 @@ struct SwiftProtobufPlugin {
                     switch rawValue.lowercased() {
                     case "none":
                         self = .none
+
                     case "nonexhaustive":
                         self = .nonexhaustive
+
                     case "nonexhaustivewarn":
                         self = .nonexhaustiveWarn
+
                     default:
                         return nil
                     }
@@ -181,7 +192,7 @@ struct SwiftProtobufPlugin {
         let protocGenSwiftPath = try tool("protoc-gen-swift").url
 
         return configuration.invocations.map { invocation in
-            self.invokeProtoc(
+            invokeProtoc(
                 directory: configurationFilePath.deletingLastPathComponent(),
                 invocation: invocation,
                 protocPath: protocPath,
@@ -329,26 +340,26 @@ extension URL {
         // deprecated there; non-Darwin uses the `path` property to get a decoded native
         // filesystem path (including stripping the leading `/` before Windows drive letters).
         #if canImport(Darwin)
-        return self.path(percentEncoded: false)
+            return self.path(percentEncoded: false)
         #else
-        return self.path
+            return self.path
         #endif
     }
 }
 
 #if canImport(XcodeProjectPlugin)
-import XcodeProjectPlugin
+    import XcodeProjectPlugin
 
-extension SwiftProtobufPlugin: XcodeBuildToolPlugin {
-    func createBuildCommands(
-        context: XcodePluginContext,
-        target: XcodeTarget
-    ) throws -> [Command] {
-        try createBuildCommands(
-            pluginWorkDirectory: context.pluginWorkDirectoryURL,
-            sourceFiles: target.inputFiles,
-            tool: context.tool
-        )
+    extension SwiftProtobufPlugin: XcodeBuildToolPlugin {
+        func createBuildCommands(
+            context: XcodePluginContext,
+            target: XcodeTarget
+        ) throws -> [Command] {
+            try createBuildCommands(
+                pluginWorkDirectory: context.pluginWorkDirectoryURL,
+                sourceFiles: target.inputFiles,
+                tool: context.tool
+            )
+        }
     }
-}
 #endif

@@ -7,15 +7,17 @@
 // https://github.com/apple/swift-protobuf/blob/main/LICENSE.txt
 //
 // -----------------------------------------------------------------------------
+
+// Changed by rule-forks from the original. The changes are in the history of this repository.
 ///
 /// Text format serialization engine.
 ///
 // -----------------------------------------------------------------------------
 
 #if canImport(FoundationEssentials)
-import FoundationEssentials
+    import FoundationEssentials
 #else
-import Foundation
+    import Foundation
 #endif
 
 private let asciiSpace = UInt8(ascii: " ")
@@ -35,23 +37,25 @@ private let asciiUpperA = UInt8(ascii: "A")
 private let tabSize = 2
 private let tab = [UInt8](repeating: asciiSpace, count: tabSize)
 
-/// TextFormatEncoder has no public members.
 internal struct TextFormatEncoder {
     private var data = [UInt8]()
     private var indentString: [UInt8] = []
+
+    init() {}
+}
+
+extension TextFormatEncoder {
     var stringResult: String {
-        get {
-            String(decoding: data, as: UTF8.self)
-        }
+        String(decoding: data, as: UTF8.self)
     }
 
     internal mutating func append(staticText: StaticString) {
-        let buff = UnsafeBufferPointer(start: staticText.utf8Start, count: staticText.utf8CodeUnitCount)
-        data.append(contentsOf: buff)
+        let buff = unsafe UnsafeBufferPointer(start: staticText.utf8Start, count: staticText.utf8CodeUnitCount)
+        unsafe data.append(contentsOf: buff)
     }
 
     internal mutating func append(name: _NameMap.Name) {
-        data.append(contentsOf: name.utf8Buffer)
+        unsafe data.append(contentsOf: name.utf8Buffer)
     }
 
     internal mutating func append(bytes: [UInt8]) {
@@ -62,20 +66,18 @@ internal struct TextFormatEncoder {
         data.append(contentsOf: text.utf8)
     }
 
-    init() {}
-
     internal mutating func indent() {
         data.append(contentsOf: indentString)
     }
 
     mutating func emitFieldName(name: UnsafeRawBufferPointer) {
         indent()
-        data.append(contentsOf: name)
+        unsafe data.append(contentsOf: name)
     }
 
     mutating func emitFieldName(name: StaticString) {
-        let buff = UnsafeRawBufferPointer(start: name.utf8Start, count: name.utf8CodeUnitCount)
-        emitFieldName(name: buff)
+        let buff = unsafe UnsafeRawBufferPointer(start: name.utf8Start, count: name.utf8CodeUnitCount)
+        unsafe emitFieldName(name: buff)
     }
 
     mutating func emitFieldName(name: [UInt8]) {
@@ -102,9 +104,6 @@ internal struct TextFormatEncoder {
         data.append(asciiNewline)
     }
 
-    // In Text format, a message-valued field writes the name
-    // without a trailing colon:
-    //    name_of_field {key: value key2: value2}
     mutating func startMessageField() {
         append(staticText: " {\n")
         indentString.append(contentsOf: tab)
@@ -130,7 +129,7 @@ internal struct TextFormatEncoder {
 
     mutating func putEnumValue<E: Enum>(value: E) {
         if let name = value.name {
-            data.append(contentsOf: name.utf8Buffer)
+            unsafe data.append(contentsOf: name.utf8Buffer)
         } else {
             appendInt(value: Int64(Int32(truncatingIfNeeded: value.rawValue)))
         }
@@ -179,9 +178,6 @@ internal struct TextFormatEncoder {
     private mutating func appendInt(value: Int64) {
         if value < 0 {
             data.append(asciiMinus)
-            // This is the twos-complement negation of value,
-            // computed in a way that won't overflow a 64-bit
-            // signed integer.
             appendUInt(value: 1 + ~UInt64(bitPattern: value))
         } else {
             appendUInt(value: UInt64(bitPattern: value))
@@ -218,37 +214,48 @@ internal struct TextFormatEncoder {
         data.append(asciiDoubleQuote)
         for c in value.unicodeScalars {
             switch c.value {
-            // Special two-byte escapes
             case 8:
                 append(staticText: "\\b")
+
             case 9:
                 append(staticText: "\\t")
+
             case 10:
                 append(staticText: "\\n")
+
             case 11:
                 append(staticText: "\\v")
+
             case 12:
                 append(staticText: "\\f")
+
             case 13:
                 append(staticText: "\\r")
+
             case 34:
                 append(staticText: "\\\"")
+
             case 92:
                 append(staticText: "\\\\")
-            case 0...31, 127:  // Octal form for C0 control chars
+
+            case 0...31, 127:
                 data.append(asciiBackslash)
                 data.append(asciiZero + UInt8(c.value / 64))
                 data.append(asciiZero + UInt8(c.value / 8 % 8))
                 data.append(asciiZero + UInt8(c.value % 8))
-            case 0...127:  // ASCII
+
+            case 0...127:
                 data.append(UInt8(truncatingIfNeeded: c.value))
+
             case 0x80...0x7ff:
                 data.append(0xc0 + UInt8(c.value / 64))
                 data.append(0x80 + UInt8(c.value % 64))
+
             case 0x800...0xffff:
                 data.append(0xe0 + UInt8(truncatingIfNeeded: c.value >> 12))
                 data.append(0x80 + UInt8(truncatingIfNeeded: (c.value >> 6) & 0x3f))
                 data.append(0x80 + UInt8(truncatingIfNeeded: c.value & 0x3f))
+
             default:
                 data.append(0xf0 + UInt8(truncatingIfNeeded: c.value >> 18))
                 data.append(0x80 + UInt8(truncatingIfNeeded: (c.value >> 12) & 0x3f))
@@ -261,31 +268,39 @@ internal struct TextFormatEncoder {
 
     mutating func putBytesValue(value: Data) {
         data.append(asciiDoubleQuote)
-        value.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
+        unsafe value.withUnsafeBytes { (body: UnsafeRawBufferPointer) in
             if let p = body.baseAddress, body.count > 0 {
                 for i in 0..<body.count {
-                    let c = p[i]
+                    let c = unsafe p[i]
                     switch c {
-                    // Special two-byte escapes
                     case 8:
                         append(staticText: "\\b")
+
                     case 9:
                         append(staticText: "\\t")
+
                     case 10:
                         append(staticText: "\\n")
+
                     case 11:
                         append(staticText: "\\v")
+
                     case 12:
                         append(staticText: "\\f")
+
                     case 13:
                         append(staticText: "\\r")
+
                     case 34:
                         append(staticText: "\\\"")
+
                     case 92:
                         append(staticText: "\\\\")
-                    case 32...126:  // printable ASCII
+
+                    case 32...126:
                         data.append(c)
-                    default:  // Octal form for non-printable chars
+
+                    default:
                         data.append(asciiBackslash)
                         data.append(asciiZero + UInt8(c / 64))
                         data.append(asciiZero + UInt8(c / 8 % 8))

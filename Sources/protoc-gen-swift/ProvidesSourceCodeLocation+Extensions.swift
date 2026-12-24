@@ -8,6 +8,8 @@
 //
 // -----------------------------------------------------------------------------
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 import Foundation
 import SwiftProtobufPluginLibrary
 
@@ -18,8 +20,6 @@ extension ProvidesDeprecationComment where Self: ProvidesSourceCodeLocation {
         leadingDetachedPrefix: String? = nil
     ) -> String {
         if generatorOptions.experimentalStripNonfunctionalCodegen {
-            // Comments are inherently non-functional, and may change subtly on
-            // transformations.
             return deprecationComment(commentPrefix: commentPrefix)
         }
 
