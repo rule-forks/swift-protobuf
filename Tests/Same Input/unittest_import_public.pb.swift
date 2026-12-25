@@ -1,0 +1,1 @@
+../SwiftProtobufTests/unittest_import_public.pb.swift

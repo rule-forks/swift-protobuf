@@ -55,6 +55,8 @@ The traits are Apple's: `BinaryDelimitedStreams` and `FieldMaskUtilities`, both 
 
 The fork's own tests, in `Fork Tests`, cover what Apple's tests do not reach: every length of `bytes`, malformed Base64, the edges of timestamps and durations, and the size of signed varints. They pass against Apple's 1.44.0 too.
 
+`rule codes fork input` gives this package and Apple's the same messages of Apple's test types, made from a seed by `Tests/Same Input`, in binary, JSON and text form, valid and broken, and finds no difference.
+
 Apple also tests with small packages of their own, which `swift test` at the root does not reach. They are not on `main`, because a library here is one package, but they are in this repository's history. All of them pass against this fork on Linux with nothing changed:
 
 | Folder | What it shows |

@@ -1,0 +1,1 @@
+../SwiftProtobufTests/test_messages_proto3.pb.swift
