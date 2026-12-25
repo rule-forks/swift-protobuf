@@ -22,7 +22,7 @@ import PackageDescription
 #endif
 
 let package = Package(
-    name: "apple-swift-protobuf",
+    name: "swift-protobuf",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
@@ -490,7 +490,6 @@ let package = Package(
 )
 
 for target in package.targets where ![.system, .binary, .plugin, .macro, .test].contains(target.type) {
-    guard target.name != "protoc" else { continue }
     target.swiftSettings =
         (target.swiftSettings ?? []) + [
             .strictMemorySafety(),

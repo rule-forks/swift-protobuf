@@ -1,4 +1,4 @@
-# apple-swift-protobuf
+# swift-protobuf
 
 Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
@@ -27,9 +27,9 @@ Code that is written against Apple's library, and code that `protoc-gen-swift` 1
 .plugin(name: "SwiftProtobufPlugin", package: "swift-protobuf")
 
 // This fork
-.package(url: "https://github.com/rule-forks/apple-swift-protobuf", branch: "main")
-.product(name: "SwiftProtobuf", package: "apple-swift-protobuf")
-.plugin(name: "SwiftProtobufPlugin", package: "apple-swift-protobuf")
+.package(url: "https://github.com/rule-forks/swift-protobuf", branch: "main")
+.product(name: "SwiftProtobuf", package: "swift-protobuf")
+.plugin(name: "SwiftProtobufPlugin", package: "swift-protobuf")
 ```
 
 On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
@@ -38,16 +38,16 @@ On Apple platforms the manifest also declares at least version 27 for each platf
 platforms: [.macOS("27.0"), .iOS("27.0")]
 ```
 
-SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/apple/swift-protobuf`, the root package also sets a mirror, and SwiftPM fetches this fork in its place:
+SwiftPM names a package by the last part of its URL, which is the same here as for Apple's, so only the `.package` line changes and each `package:` name stays. Where another dependency still takes `https://github.com/apple/swift-protobuf`, the root package also sets a mirror, and SwiftPM fetches this fork in its place:
 
 ```sh
-swift package config set-mirror --original https://github.com/apple/swift-protobuf --mirror https://github.com/rule-forks/apple-swift-protobuf
-swift package config set-mirror --original https://github.com/apple/swift-protobuf.git --mirror https://github.com/rule-forks/apple-swift-protobuf
+swift package config set-mirror --original https://github.com/apple/swift-protobuf --mirror https://github.com/rule-forks/swift-protobuf
+swift package config set-mirror --original https://github.com/apple/swift-protobuf.git --mirror https://github.com/rule-forks/swift-protobuf
 ```
 
 SwiftPM reads the two spellings of the address as two, and packages such as grpc-swift-protobuf write the second. Remove a `Package.resolved` that still pins Apple's package before the next resolve: its commit is in this repository's history too, so SwiftPM would keep it.
 
-A scratch package on Linux with Swift 6.4.4 that also takes grpc-swift-protobuf 2.5.0 proved these lines on 24 December 2026: with the mirror it generates code with `SwiftProtobufPlugin`, builds and runs.
+A scratch package on Linux with Swift 6.4.4 that also takes grpc-swift-protobuf 2.5.0 proved these lines on 25 December 2026: with the mirror it generates code with `SwiftProtobufPlugin`, builds and runs. Without the mirror the two addresses are one package identity, and `swift build` had not finished after 20 minutes.
 
 Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
@@ -69,10 +69,10 @@ Apple also tests with small packages of their own, which `swift test` at the roo
 | `PluginExamples` | the build plugin with each of its settings |
 | `FuzzTesting` | the inputs that once broke Apple's readers |
 
-To run them, clone into a folder named `swift-protobuf`, which their manifests expect, and take them from the commit of Apple's 1.44.0:
+To run them, clone the repository into its default folder, `swift-protobuf`, which their manifests expect, and take them from the commit of Apple's 1.44.0:
 
 ```sh
-git clone https://github.com/rule-forks/apple-swift-protobuf swift-protobuf
+git clone https://github.com/rule-forks/swift-protobuf
 cd swift-protobuf
 git checkout d872f9c7082449ce9319f7c427afc411422be4de -- Makefile CompileTests PluginExamples FuzzTesting scripts/run-linkage-test.sh
 make compile-tests test-spm-plugin
