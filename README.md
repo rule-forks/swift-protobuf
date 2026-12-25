@@ -49,6 +49,8 @@ SwiftPM reads the two spellings of the address as two, and packages such as grpc
 
 A scratch package on Linux with Swift 6.4.4 that also takes grpc-swift-protobuf 2.5.0 proved these lines on 25 December 2026: with the mirror it generates code with `SwiftProtobufPlugin`, builds and runs. Without the mirror the two addresses are one package identity, and `swift build` had not finished after 20 minutes.
 
+On Apple platforms a mirror helps only where the package that takes the original declares version 27 too: SwiftPM refuses a package that depends on one with a higher minimum version than its own. Most libraries declare a lower one, and such a library needs a fork of its own before it can stand beside this one there. Linux has no such limit.
+
 Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
 The traits are Apple's: `BinaryDelimitedStreams` and `FieldMaskUtilities`, both on by default.
