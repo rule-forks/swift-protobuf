@@ -145,7 +145,7 @@ private func parseBytes(
     let bytes =
         sawSection5Characters
         ? IETF.RFC.`4648`.Base64.URL.decode(codes, strictness: strictness)
-        : IETF.RFC.`4648`.Base64.decode(codes, strictness: strictness, padding: .omitted)
+        : IETF.RFC.`4648`.Base64.decode(codes, strictness: strictness, padding: .optional)
     guard let bytes else { throw JSONDecodingError.malformedString }
     return bytes.withUnsafeBytes { unsafe Data($0) }
 }
